@@ -9,7 +9,7 @@ use pingcraft_core::{Abilities, ChatId, Message, MessageBody, MessageId, Quote, 
 use super::{Fake, message, signed_in, type_into};
 use crate::PingCraftApp;
 
-const ALL: Abilities = Abilities { reply: true, react: true, edit: true, delete: true };
+pub(super) const ALL: Abilities = Abilities { reply: true, react: true, edit: true, delete: true };
 pub(super) const THEIRS: Abilities = Abilities { reply: true, react: true, edit: false, delete: false };
 
 fn text(m: &str) -> MessageBody {
