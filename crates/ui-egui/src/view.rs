@@ -493,10 +493,23 @@ fn inbox_list(ui: &mut Ui, state: &mut State, out: &mut Out) {
         for chat in &visible {
             let selected = state.open.as_ref().is_some_and(|o| o.id == chat.id);
             let accent = state.alerts(chat).accent;
-            if chat_row(ui, chat, accent, selected).clicked() && !selected {
+            let (row, more) = chat_row(ui, chat, accent, selected);
+            if row.clicked() && !selected {
                 out.extend(state.leaving());
                 state.open_chat(chat.id.clone());
                 out.push(Command::OpenChat(chat.id.clone()));
+            }
+            let mut rows = Vec::new();
+            row_menu(ui, chat, &row, more.as_ref(), &mut rows);
+            row_keys(ui, chat, &row, &mut rows);
+            for action in rows {
+                // Marking the open chat unread, or archiving it, leaves it, as its own menu does.
+                if selected && matches!(action, Command::MarkUnread(_) | Command::Archive { archive: true, .. }) {
+                    out.extend(state.leaving());
+                    out.push(Command::CloseChat);
+                    state.open = None;
+                }
+                out.push(action);
             }
         }
     });
@@ -547,10 +560,107 @@ pub(crate) fn unsupported(kind: &str) -> String {
 }
 
 /// One chat in the list. Its accessible name says the chat, its network, the unread count and the last message.
-fn chat_row(ui: &mut Ui, chat: &Chat, accent: Option<pingcraft_core::Accent>, selected: bool) -> egui::Response {
+/// The commands of a chat row's menu and keys, by what they do (Jonas, 2026-12-06): pin, mark read or unread,
+/// archive, mute or unmute.
+fn row_command(chat: &Chat, what: RowAction) -> Command {
+    let id = chat.id.clone();
+    match what {
+        RowAction::Pin => Command::PinChat { chat: id, pin: !chat.pinned },
+        RowAction::ReadOrUnread if chat.unread > 0 || chat.marked_unread => Command::MarkRead(id),
+        RowAction::ReadOrUnread => Command::MarkUnread(id),
+        RowAction::Archive => Command::Archive { chat: id, archive: !chat.is_archived() },
+        RowAction::MuteOrUnmute if chat.muted.is_some() => Command::Mute { chat: id, mute: None },
+        RowAction::MuteOrUnmute => Command::Mute { chat: id, mute: Some(pingcraft_core::Mute::UntilUnmuted) },
+        RowAction::MuteFor(hours) => Command::Mute { chat: id, mute: Some(pingcraft_core::Mute::Until(crate::time::hours_from_now(hours))) },
+    }
+}
+
+#[derive(Clone, Copy)]
+enum RowAction {
+    Pin,
+    ReadOrUnread,
+    Archive,
+    MuteOrUnmute,
+    MuteFor(i64),
+}
+
+/// A chat row's menu, craft-ui's `Menu`: from a right-click or the Menu key on the row, or its "…" button while it
+/// is hovered. Each row's `&` letter is also the key the row takes (`row_keys`).
+fn row_menu(ui: &mut Ui, chat: &Chat, row: &egui::Response, more: Option<&egui::Response>, out: &mut Vec<Command>) {
+    use craft_ui::contract::{ShowContainer as _, Trigger};
+    use craft_ui::menu::{Menu, MenuItem};
+    let menu_id = egui::Id::unique("pingcraft-chat-row-menu").with(&chat.id.0);
+    let mut menu = Menu::new(fmt(tl!("Chat actions: {chat}"), &[("chat", &chat.name)])).opened_by(row, Trigger::Context);
+    if let Some(more) = more {
+        menu = menu.opened_by(more, Trigger::Click);
+    }
+    ui.data_mut(|d| d.insert_temp(menu_id, false));
+    menu.show(ui, |ui, _| {
+        ui.data_mut(|d| d.insert_temp(menu_id, true));
+        let item = |ui: &mut Ui, label: &str| MenuItem::new(label.to_owned()).shortcut(mnemonic(label)).show(ui).ran;
+        if item(ui, if chat.pinned { tl!("Un&pin from the top of the inbox") } else { tl!("&Pin to the top of the inbox") }) {
+            out.push(row_command(chat, RowAction::Pin));
+        }
+        let read = if chat.unread > 0 || chat.marked_unread { tl!("Mark as read (&U)") } else { tl!("Mark as &unread") };
+        if item(ui, read) {
+            out.push(row_command(chat, RowAction::ReadOrUnread));
+        }
+        if item(ui, if chat.is_archived() { tl!("Move back to the inbox (&A)") } else { tl!("&Archive") }) {
+            out.push(row_command(chat, RowAction::Archive));
+        }
+        if chat.muted.is_some() {
+            if item(ui, tl!("Turn notifications back on (&M)")) {
+                out.push(row_command(chat, RowAction::MuteOrUnmute));
+            }
+        } else {
+            for (label, hours) in [(tl!("Mute for an hour"), 1), (tl!("Mute for a day"), 24), (tl!("Mute for a week"), 24 * 7)] {
+                if MenuItem::new(label.to_owned()).show(ui).ran {
+                    out.push(row_command(chat, RowAction::MuteFor(hours)));
+                }
+            }
+            if item(ui, tl!("&Mute until you turn it back on")) {
+                out.push(row_command(chat, RowAction::MuteOrUnmute));
+            }
+        }
+    });
+}
+
+/// The letter a `&` marks in a menu label, in capitals, for the row's shortcut column.
+fn mnemonic(label: &str) -> String {
+    label.split('&').nth(1).and_then(|rest| rest.chars().next()).map(|c| c.to_uppercase().to_string()).unwrap_or_default()
+}
+
+/// A chat row's keys: on the row with the keyboard, or on the hovered row while nothing has the keyboard. P pins or
+/// unpins it, U marks it read or unread, A archives it or moves it back, M mutes it until turned back on or unmutes
+/// it. Enter opens it and the Menu key its menu (craft-ui's own).
+fn row_keys(ui: &mut Ui, chat: &Chat, row: &egui::Response, out: &mut Vec<Command>) {
+    let menu_open = ui.data(|d| d.get_temp::<bool>(egui::Id::unique("pingcraft-chat-row-menu").with(&chat.id.0)).unwrap_or(false));
+    let nothing_focused = ui.ctx().memory(|m| m.focused()).is_none();
+    if menu_open || !(row.has_focus() || (row.contains_pointer() && nothing_focused)) {
+        return;
+    }
+    let key = |key: egui::Key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+    for (k, what) in [
+        (egui::Key::P, RowAction::Pin),
+        (egui::Key::U, RowAction::ReadOrUnread),
+        (egui::Key::A, RowAction::Archive),
+        (egui::Key::M, RowAction::MuteOrUnmute),
+    ] {
+        if key(k) {
+            out.push(row_command(chat, what));
+        }
+    }
+}
+
+/// One chat in the inbox, and its "…" button while the row is hovered (in place of the time).
+fn chat_row(ui: &mut Ui, chat: &Chat, accent: Option<pingcraft_core::Accent>, selected: bool) -> (egui::Response, Option<egui::Response>) {
     let t = Tokens::get(ui.ctx());
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 64.0), Sense::click());
+    // The "…" button shows while the row is hovered, and stays while its menu is open.
+    let menu_open = ui.data(|d| d.get_temp::<bool>(egui::Id::unique("pingcraft-chat-row-menu").with(&chat.id.0)).unwrap_or(false));
+    let hovered = response.contains_pointer() || menu_open;
+    let mut more = None;
     let draft = chat.draft.as_deref().filter(|d| !selected && !d.is_empty());
     let preview = match draft {
         Some(d) => Some(fmt(tl!("Draft: {text}"), &[("text", d.lines().next().unwrap_or_default())])),
@@ -620,7 +730,12 @@ fn chat_row(ui: &mut Ui, chat: &Chat, accent: Option<pingcraft_core::Accent>, se
                 let column = ui.fonts_mut(|f| f.layout_no_wrap("00 Mmm".to_owned(), font, t.ink).size().x);
                 ui.allocate_ui_with_layout(Vec2::new(column, line), Layout::right_to_left(Align::Center), |ui| {
                     ui.set_min_width(column);
-                    ui.label(RichText::new(when).size(t.label).color(if strong { t.ink } else { t.muted }));
+                    if hovered {
+                        let label = fmt(tl!("Chat actions: {chat}"), &[("chat", &chat.name)]);
+                        more = Some(crate::widgets::menu_button(ui, crate::widgets::icon::MORE, &label).response);
+                    } else {
+                        ui.label(RichText::new(when).size(t.label).color(if strong { t.ink } else { t.muted }));
+                    }
                 });
                 crate::widgets::network_tag_in(ui, &chat.network, accent);
                 if chat.muted.is_some() {
@@ -664,7 +779,7 @@ fn chat_row(ui: &mut Ui, chat: &Chat, accent: Option<pingcraft_core::Accent>, se
             });
         });
     });
-    response
+    (response, more)
 }
 
 fn empty_chat(ui: &mut Ui, state: &mut State, out: &mut Out) {

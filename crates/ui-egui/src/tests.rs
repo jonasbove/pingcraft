@@ -254,6 +254,32 @@ fn a_wrong_unlock_passphrase_is_said_and_signing_out_is_offered() {
     assert!(matches!(&fake.take()[..], [Command::SignOut]));
 }
 
+/// A chat row's menu opens with a right-click or from its "…" while hovered, and the row takes P, U, A and M.
+#[test]
+fn a_chat_row_has_a_menu_and_keys() {
+    let fake = Fake::default();
+    let mut h = signed_in(&fake);
+    fake.take();
+    let row = "Book club, on Telegram";
+    h.get_by_label_contains(row).click_secondary();
+    h.run();
+    h.get_by_label("Pin to the top of the inbox").click();
+    h.run();
+    let sent = fake.take();
+    assert!(sent.iter().any(|c| matches!(c, Command::PinChat { pin: true, .. })), "{sent:?}");
+    h.get_by_label_contains(row).hover();
+    h.run();
+    h.get_by_label("Chat actions: Book club");
+    h.key_press(egui::Key::A);
+    h.run();
+    let sent = fake.take();
+    assert!(sent.iter().any(|c| matches!(c, Command::Archive { archive: true, .. })), "A archives: {sent:?}");
+    h.key_press(egui::Key::U);
+    h.run();
+    let sent = fake.take();
+    assert!(sent.iter().any(|c| matches!(c, Command::MarkRead(_))), "U marks an unread chat read: {sent:?}");
+}
+
 #[test]
 fn the_inbox_reads_each_chat_and_opens_one() {
     let fake = Fake::default();

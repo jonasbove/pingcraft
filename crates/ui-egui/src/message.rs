@@ -381,7 +381,9 @@ pub fn keys(ui: &mut Ui, messages: &[Message], cx: &Cx<'_>, out: &mut Out) -> Op
     let focused = messages.iter().position(|m| more(m).is_some_and(|r| r.has_focus()));
     let target = match focused {
         Some(at) => at,
-        None if ctx.egui_wants_keyboard_input() => return None,
+        // The hovered message, while nothing has the keyboard: not a text field, and not a chat row (which takes the
+        // same letters for itself).
+        None if ctx.egui_wants_keyboard_input() || ctx.memory(|m| m.focused()).is_some() => return None,
         None => messages
             .iter()
             .position(|m| ctx.data(|d| d.get_temp::<egui::Response>(more_id(m).with("area"))).is_some_and(|area| area.contains_pointer()))?,
