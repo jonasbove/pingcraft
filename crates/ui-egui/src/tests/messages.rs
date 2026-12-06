@@ -508,6 +508,27 @@ fn the_composer_keys_edit_reply_and_open_the_emoji_picker() {
     h.get_by_label("Search emoji");
 }
 
+/// A right-click on a reaction opens its menu: take yours away, or choose another reaction.
+#[test]
+fn a_reaction_has_a_menu() {
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    h.get_by_label("Reaction 👍 from Lars Holm, Ana").click_secondary();
+    h.run();
+    h.get_by_label("Another reaction…").click();
+    h.run();
+    assert!(h.state().state.open.as_ref().unwrap().reacting.is_some(), "the picker opens");
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    fake.take();
+    h.get_by_label("Reaction 👍 from Lars Holm, Ana").click_secondary();
+    h.run();
+    h.get_by_label("Remove your 👍 reaction").click();
+    h.run();
+    let sent = fake.take();
+    assert!(sent.iter().any(|c| matches!(c, Command::React { key, .. } if key == "👍")), "{sent:?}");
+}
+
 /// The open menu's row named `label`. A hovered or focused message's bar has buttons with some of the same names, so
 /// the menu's rows are found by their role.
 fn menu_row<'a>(h: &'a Harness<'static, PingCraftApp>, label: &'a str) -> egui_kittest::Node<'a> {
