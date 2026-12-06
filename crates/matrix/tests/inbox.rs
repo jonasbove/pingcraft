@@ -44,6 +44,9 @@ async fn bridged_chats_carry_their_network_preview_and_unread_count() {
     assert!(preview.at.0 > 0);
     let chat = inbox_until("one unread message", &mut feed, &mut inbox, |inbox| inbox.get(&id).filter(|c| c.unread > 0).cloned()).await;
     assert_eq!(chat.unread, 1, "one message from ben is one unread message");
+    // Marked read from the inbox, without opening it (a chat row's menu or its U key).
+    within("marking it read", connection.mark_read_unopened(&id)).await.unwrap();
+    inbox_until("no unread message", &mut feed, &mut inbox, |inbox| inbox.get(&id).filter(|c| c.unread == 0).map(|_| ())).await;
 
     within("the sync to stop", connection.stop()).await;
     ana.sign_out().await;

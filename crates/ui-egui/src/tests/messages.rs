@@ -529,6 +529,24 @@ fn a_reaction_has_a_menu() {
     assert!(sent.iter().any(|c| matches!(c, Command::React { key, .. } if key == "👍")), "{sent:?}");
 }
 
+/// A click in the hover bar leaves no focus behind: the bar goes once the pointer leaves, and a key on another hovered
+/// message acts on that one.
+#[test]
+fn a_click_in_the_bar_leaves_the_keys_to_the_hovered_message() {
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    h.get_all_by_label("Next meeting on Thursday?").next().unwrap().hover();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "React with 😂").click();
+    h.run();
+    h.get_by_label("Thursday works.").hover();
+    h.run();
+    h.key_press(egui::Key::R);
+    h.run();
+    let replying = h.state().state.open.as_ref().unwrap().replying.as_ref().map(|id| id.0.clone());
+    assert_eq!(replying.as_deref(), Some("2"), "R replies to the hovered message, not the one clicked before");
+}
+
 /// The open menu's row named `label`. A hovered or focused message's bar has buttons with some of the same names, so
 /// the menu's rows are found by their role.
 fn menu_row<'a>(h: &'a Harness<'static, PingCraftApp>, label: &'a str) -> egui_kittest::Node<'a> {
