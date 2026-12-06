@@ -6,8 +6,7 @@ Every asset in this repository, where it came from and under what terms (house r
 
 | Files | Source | Licence |
 |---|---|---|
-| `design/assets/logo/pingcraft-dolphin.png` | Cut out by `design/tools/logo.py` from an engraved dolphin drawing (black and white ink on a flat blue) supplied by the maintainer on 2026-11-24. The drawing was generated with an AI image tool by the maintainer, for PingCraft (maintainer, 2026-11-25). | MIT OR Apache-2.0 (this repository's licence) |
-| `design/assets/logo/pingcraft-logo.pcraft`, `pingcraft-logo-*.png`, `pingcraft-logo.webp`, `pingcraft.ico`, `pingcraft.icns` | Made from the cut-out above by `design/tools/logo.py`: the dolphin on PingCraft's orchid tile | MIT OR Apache-2.0 (this repository's licence) |
+| `design/assets/logo/pingcraft-logo.pcraft`, `pingcraft-logo-small.pcraft`, `pingcraft-logo-*.png`, `pingcraft-logo.webp`, `pingcraft.ico`, `pingcraft.icns` | Drawn for PingCraft by `design/tools/logo.py` as PhotoCraft shape layers: an antenna tower sending a signal, on a gold tile (maintainer, 2026-12-06). No outside artwork. | MIT OR Apache-2.0 (this repository's licence) |
 
 The app embeds `pingcraft-logo-128.png` (drawn in the window) and `pingcraft-logo-256.png` (the window icon),
 and the packages in `packaging/` carry the PNGs, `pingcraft.ico` and `pingcraft.icns` as the app icon.
