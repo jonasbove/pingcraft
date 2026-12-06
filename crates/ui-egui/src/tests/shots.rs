@@ -292,3 +292,58 @@ fn screenshots_of_the_message_menu_and_details() {
         save(&mut h, &dir, &format!("details-{tag}"));
     }
 }
+
+/// Demo screenshots for a release: a lively chat with the hover bar, a message's menu, and the shortcuts sheet, in the
+/// default theme (PingCraft's gold accent), dark. Written to `PINGCRAFT_SHOTS/demo`.
+#[test]
+fn demo_screenshots() {
+    use pingcraft_core::{MessageBody, MessageId, Quote, Reaction, SendState, Timestamp};
+    let Some(dir) = std::env::var_os("PINGCRAFT_SHOTS").map(|d| std::path::PathBuf::from(d).join("demo")) else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let fake = Fake::default();
+    let mut h = app(&fake, Appearance::Dark, egui::vec2(1280.0, 800.0));
+    fake.tell([
+        Event::SignedIn { user: "@ana:example.org".into() },
+        Event::Connection(pingcraft_core::ConnectionState::Online),
+        Event::Recovery(pingcraft_core::encryption::RecoveryStatus::On),
+        Event::Inbox(InboxChange::Reset(chats())),
+    ]);
+    h.run();
+    h.get_by_label_contains("Book club, on Telegram").click();
+    h.run();
+    let at = |minute: u64| Timestamp(1_795_000_000_000 + minute * 60_000);
+    let text = |t: &str| MessageBody::Text(t.into());
+    let mut lars = message("1", "Lars", false, text("Has everyone finished chapter 8? 📚"), SendState::Sent);
+    lars.at = at(0);
+    lars.can = super::messages::THEIRS;
+    lars.reactions = vec![
+        Reaction { key: "👍".into(), by: vec!["Mei".into(), "Ana".into()], mine: true },
+        Reaction { key: "😂".into(), by: vec!["Signe".into()], mine: false },
+    ];
+    let mut mei = message("2", "Mei", false, text("Yes! What an ending. I did not see that twist coming 😮"), SendState::Sent);
+    mei.at = at(3);
+    mei.can = super::messages::THEIRS;
+    mei.reactions = vec![Reaction { key: "❤\u{fe0f}".into(), by: vec!["Lars".into(), "Ana".into(), "Signe".into()], mine: true }];
+    let mut ana = message("3", "@ana:example.org", true, text("Same here. Thursday at mine? I'll make soup 🍲"), SendState::Sent);
+    ana.at = at(5);
+    ana.can = super::messages::ALL;
+    ana.edited = true;
+    let mut signe = message("4", "Signe", false, text("Thursday works. I'll bring bread 🥖"), SendState::Sent);
+    signe.at = at(7);
+    signe.can = super::messages::THEIRS;
+    signe.reply_to =
+        Some(Quote { message: Some(MessageId("3".into())), sender: "You".into(), body: text("Same here. Thursday at mine? I'll make soup 🍲") });
+    fake.tell([Event::Messages { chat: pingcraft_core::ChatId("!book".into()), messages: vec![lars, mei, ana, signe] }]);
+    h.run();
+    h.get_by_label("Yes! What an ending. I did not see that twist coming 😮").hover();
+    h.run();
+    save(&mut h, &dir, "1-hover-bar");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Message actions: Mei, Yes! What an ending. I did not see that twist coming 😮").click();
+    h.run();
+    save(&mut h, &dir, "2-message-menu");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.state_mut().state.shortcuts = true;
+    h.run();
+    save(&mut h, &dir, "3-keyboard-shortcuts");
+}
