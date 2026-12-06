@@ -344,6 +344,7 @@ fn details_sheet(ctx: &egui::Context, open: &mut OpenChat, chat: Option<&Chat>) 
     let Some(message) = open.message(&id).cloned() else { return };
     let mut close = false;
     let network = chat.map(|c| &c.network);
+    let presentation = emoji_presentation(chat);
     let caption = format!("{} · {}", if message.own { tl!("You") } else { &message.sender }, chat.map(|c| c.name.as_str()).unwrap_or_default());
     let dismissed = crate::widgets::sheet(
         ctx,
@@ -353,16 +354,19 @@ fn details_sheet(ctx: &egui::Context, open: &mut OpenChat, chat: Option<&Chat>) 
         (tl!("Message details"), &caption),
         |ui| {
             let t = Tokens::get(ui.ctx());
-            ui.label(RichText::new(crate::view::preview_text(&message.body)).size(t.body).color(t.muted));
+            // PingCraft's emoji family, so emoji come from the embedded colour face and not an installed one.
+            ui.add(egui::Label::new(emoji::text(&crate::view::preview_text(&message.body), t.body, t.muted, presentation)).wrap());
             let Some(d) = &details else {
                 note(ui, tl!("Loading…"));
                 return;
             };
+            // The value wraps inside the sheet: a long one (many read receipts) would otherwise run past its edge.
             let fact = |ui: &mut Ui, label: &str, value: &str| {
-                ui.horizontal(|ui| {
+                ui.horizontal_top(|ui| {
+                    ui.set_min_height(ui.spacing().interact_size.y);
                     let (rect, _) = ui.allocate_exact_size(Vec2::new(110.0, 16.0), egui::Sense::hover());
                     ui.put(rect, egui::Label::new(RichText::new(label).size(t.caption).color(t.muted)));
-                    ui.label(RichText::new(value).size(t.label));
+                    ui.add(egui::Label::new(emoji::text(value, t.label, t.ink, presentation)).wrap());
                 });
             };
             fact(ui, tl!("Sent"), &crate::time::full(d.sent));
@@ -387,9 +391,9 @@ fn details_sheet(ctx: &egui::Context, open: &mut OpenChat, chat: Option<&Chat>) 
             if d.versions.len() > 1 {
                 hud(ui, tl!("Edit history"), Shade::Muted);
                 for (at, body) in &d.versions {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_top(|ui| {
                         ui.label(RichText::new(at.map(crate::time::clock).unwrap_or_default()).size(t.label).color(t.muted));
-                        ui.label(RichText::new(crate::view::preview_text(body)).size(t.label));
+                        ui.add(egui::Label::new(emoji::text(&crate::view::preview_text(body), t.label, t.ink, presentation)).wrap());
                     });
                 }
             }

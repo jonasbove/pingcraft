@@ -10,7 +10,7 @@ use super::{Fake, message, signed_in, type_into};
 use crate::PingCraftApp;
 
 const ALL: Abilities = Abilities { reply: true, react: true, edit: true, delete: true };
-const THEIRS: Abilities = Abilities { reply: true, react: true, edit: false, delete: false };
+pub(super) const THEIRS: Abilities = Abilities { reply: true, react: true, edit: false, delete: false };
 
 fn text(m: &str) -> MessageBody {
     MessageBody::Text(m.into())
@@ -228,6 +228,37 @@ fn message_details_show_when_it_was_sent_who_read_it_and_earlier_versions() {
     h.run();
     assert!(h.state().state.open.as_ref().unwrap().details.is_none(), "closed in state");
     assert!(h.query_by_label("Message details").is_none());
+}
+
+/// Many read receipts make the details' lines long: they wrap inside the sheet, and its buttons stay under the last
+/// line, not over it.
+#[test]
+fn long_message_details_wrap_and_stay_above_the_buttons() {
+    use pingcraft_core::MessageDetails;
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    actions(&mut h, "You", "Thursday works.");
+    h.get_by_label("Details").click();
+    h.run();
+    fake.take();
+    let names = ["Mei Tanaka", "Lars Holm", "Ana Berg", "Jonas", "Signe Krogh", "Ole Brun", "Karin Dahl", "Per Lund"];
+    fake.tell([Event::Details {
+        chat: ChatId("!book".into()),
+        message: MessageId("2".into()),
+        details: MessageDetails {
+            sent: pingcraft_core::Timestamp(1_795_000_000_000),
+            encrypted: true,
+            read_by: names.iter().map(|n| ((*n).to_owned(), Some(pingcraft_core::Timestamp(1_795_000_060_000)))).collect(),
+            versions: vec![],
+        },
+    }]);
+    h.run();
+    let sheet = h.get_by_role_and_label(egui::accesskit::Role::Dialog, "Message details").rect();
+    let read = h.get_by_label_contains("Per Lund ").rect();
+    assert!(read.right() <= sheet.right(), "the read receipts stay inside the sheet: {read:?} in {sheet:?}");
+    let note = h.get_by_label("Read receipts and edits show only where the network and its bridge carry them.").rect();
+    let copy = h.get_by_label("Copy text").rect();
+    assert!(copy.top() >= note.bottom(), "Copy text is under the note, not over it: {copy:?}, note {note:?}");
 }
 
 #[test]
