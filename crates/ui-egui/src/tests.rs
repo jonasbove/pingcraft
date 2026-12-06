@@ -80,8 +80,8 @@ impl egui::Plugin for BeforeInput {
         "pingcraft-before-input"
     }
 
-    fn input_hook(&mut self, ctx: &egui::Context, _input: &mut egui::RawInput) {
-        crate::framework::before_input(ctx);
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        crate::framework::before_input(ctx, input);
     }
 }
 

@@ -130,8 +130,8 @@ fn local_prefs(settings: &Prefs) -> pingcraft_ui_egui::Prefs {
 }
 
 impl eframe::App for Window {
-    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
-        framework::before_input(ctx);
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        framework::before_input(ctx, raw_input);
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {

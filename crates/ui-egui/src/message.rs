@@ -368,6 +368,134 @@ fn reaction_label(message: &Message, key: &str) -> String {
     }
 }
 
+/// The keys a message takes, as in Discord, from the open chat once its messages are drawn. They act on the message
+/// whose "more" button has the keyboard (reached with Tab, or with Up and Down from one message to the next), or else
+/// on the hovered message while no text field has the keyboard, so typing in the composer stays text:
+/// R reply, E edit, F forward, P pin or unpin, C copy text, I details, S select, + more reactions, Delete delete (it
+/// asks first). On a message with the keyboard, Up and Down move to the one before or after, Enter opens its menu (the
+/// button's own key) and Escape leaves it, before Escape would close the chat. A message whose menu is open leaves the
+/// keys to the menu.
+pub fn keys(ui: &mut Ui, messages: &[Message], cx: &Cx<'_>, out: &mut Out) -> Option<Act> {
+    let ctx = ui.ctx().clone();
+    let more = |m: &Message| ctx.data(|d| d.get_temp::<egui::Response>(more_id(m)));
+    let focused = messages.iter().position(|m| more(m).is_some_and(|r| r.has_focus()));
+    let target = match focused {
+        Some(at) => at,
+        None if ctx.egui_wants_keyboard_input() => return None,
+        None => messages
+            .iter()
+            .position(|m| ctx.data(|d| d.get_temp::<egui::Response>(more_id(m).with("area"))).is_some_and(|area| area.contains_pointer()))?,
+    };
+    let message = &messages[target];
+    let menu_open = ctx.data(|d| d.get_temp::<bool>(more_id(message).with("open")).unwrap_or(false));
+    if message.body == MessageBody::Deleted || menu_open {
+        return None;
+    }
+    let key = |key: egui::Key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+    // craft-ui's runtime turns the arrows, Escape and Delete into intents; those no control took are the window's.
+    let window = |take: &mut dyn FnMut(&mut craft_ui::runtime::keys::Intents) -> bool| {
+        craft_ui::runtime::keys::with_window_intents(&ctx, false, |intents| take(intents))
+    };
+    // The focused message's "more" button, for `take_arrows` before the next frame.
+    let focused_button = focused.and_then(|at| more(&messages[at])).map(|r| r.id);
+    ctx.data_mut(|d| match focused_button {
+        Some(id) => {
+            d.insert_temp(arrows_id(), id);
+        }
+        None => {
+            d.remove::<egui::Id>(arrows_id());
+        }
+    });
+    if focused.is_some() {
+        let step = ctx.data_mut(|d| d.remove_temp::<isize>(arrows_id().with("step"))).unwrap_or(0);
+        if step != 0 {
+            let mut at = target.cast_signed() + step;
+            while let Some(next) = usize::try_from(at).ok().and_then(|i| messages.get(i)) {
+                if let Some(button) = more(next).filter(|_| next.body != MessageBody::Deleted) {
+                    button.request_focus();
+                    ui.scroll_to_rect(button.rect, None);
+                    break;
+                }
+                at += step;
+            }
+            return None;
+        }
+        if window(&mut |intents| intents.take(craft_ui::runtime::keys::Intent::Cancel)) {
+            if let Some(button) = more(message) {
+                ctx.memory_mut(|m| m.surrender_focus(button.id));
+            }
+            return None;
+        }
+    }
+    let text = match &message.body {
+        MessageBody::Text(text) => Some(text.clone()),
+        _ => None,
+    };
+    let id = || message.id.clone();
+    if message.can.reply && key(egui::Key::R) {
+        return Some(Act::Reply(id()));
+    }
+    if message.can.edit && text.is_some() && key(egui::Key::E) {
+        return Some(Act::Edit(id()));
+    }
+    if text.is_some() && message.state == SendState::Sent && key(egui::Key::F) {
+        return Some(Act::Forward(id()));
+    }
+    let pinned = cx.pinned.contains(&message.id);
+    if (pinned || message.can.react) && key(egui::Key::P) {
+        out.push(Command::PinMessage { chat: cx.chat.clone(), message: id(), pin: !pinned });
+        return None;
+    }
+    if let Some(text) = text
+        && key(egui::Key::C)
+    {
+        ctx.copy_text(text);
+        return None;
+    }
+    if key(egui::Key::I) {
+        return Some(Act::Details(id()));
+    }
+    if key(egui::Key::S) {
+        return Some(Act::Select(id()));
+    }
+    // "+" as typed (Shift and = on many layouts) or on the number pad: matched by the key it gives, Shift or not.
+    if message.can.react && key(egui::Key::Plus) {
+        return Some(Act::ChooseReaction(id()));
+    }
+    let delete = craft_behavior::Intent::delete(true, craft_behavior::Granularity::Unit);
+    if message.can.delete && (key(egui::Key::Delete) || (focused.is_some() && window(&mut |intents| intents.take_exact(&delete)))) {
+        return Some(Act::Delete(id()));
+    }
+    None
+}
+
+fn arrows_id() -> egui::Id {
+    egui::Id::unique("pingcraft-message-arrows")
+}
+
+/// Before each frame, from the window's input hook: while a message's "more" button has the keyboard, takes Up and
+/// Down (with no modifiers) out of the input, for [`keys`] to move to the message before or after. Otherwise egui and
+/// craft-ui's runtime would take them first and move the focus to whatever control lies nearest.
+pub fn take_arrows(ctx: &egui::Context, raw: &mut egui::RawInput) {
+    let Some(button) = ctx.data(|d| d.get_temp::<egui::Id>(arrows_id())) else { return };
+    if ctx.memory(|m| m.focused()) != Some(button) {
+        return;
+    }
+    let mut step = 0isize;
+    raw.events.retain(|event| match event {
+        egui::Event::Key { key: key @ (egui::Key::ArrowUp | egui::Key::ArrowDown), pressed, modifiers, .. } if modifiers.is_none() => {
+            if *pressed {
+                step += if *key == egui::Key::ArrowUp { -1 } else { 1 };
+            }
+            false
+        }
+        _ => true,
+    });
+    if step != 0 {
+        ctx.data_mut(|d| d.insert_temp(arrows_id().with("step"), step.signum()));
+    }
+}
+
 /// The accessible name of a message's menu and of the button that opens it.
 fn actions_label(message: &Message) -> String {
     fmt(tl!("Message actions: {sender}, {text}"), &[("sender", &who(message)), ("text", &snippet(&message.body))])

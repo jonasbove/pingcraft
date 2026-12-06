@@ -115,6 +115,11 @@ pub fn chat_view(ui: &mut Ui, open: &mut OpenChat, chat: Option<&Chat>, network:
                 acts.extend(act);
                 ui.add_space(14.0);
             }
+            // The message keys, while nothing covers the timeline (a selection, a sheet or the reaction picker).
+            if open.selected.is_none() && open.details.is_none() && open.deleting.is_empty() && open.forwarding.is_none() && open.reacting.is_none() {
+                let cx = Cx { chat: &open.id, pinned: &pinned, emoji: presentation };
+                acts.extend(crate::message::keys(ui, &open.messages, &cx, out));
+            }
             open.jump_to = None;
             if std::mem::take(&mut open.to_bottom) {
                 ui.scroll_to_cursor(Some(Align::BOTTOM));

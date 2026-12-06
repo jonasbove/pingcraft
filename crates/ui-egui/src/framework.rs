@@ -118,7 +118,8 @@ fn fired_id() -> egui::Id {
 
 /// From `raw_input_hook`, before each frame: keeps the commands the frame before fired, and hands the runtime the
 /// input the interface asked for.
-pub fn before_input(ctx: &Context) {
+pub fn before_input(ctx: &Context, raw: &mut egui::RawInput) {
+    crate::message::take_arrows(ctx, raw);
     embed::before_input(ctx, |output| {
         let fired: Vec<CommandRef> = output.fired.into_iter().map(|f| f.command).collect();
         let next = ctx.data_mut(|d| {

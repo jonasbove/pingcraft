@@ -420,6 +420,67 @@ fn the_menu_has_the_quick_reactions_in_one_line() {
     assert!(sent.iter().any(|c| matches!(c, Command::React { key, .. } if key == "😂")), "{sent:?}");
 }
 
+/// R on a hovered message starts a reply; typed in the composer, it is text.
+#[test]
+fn a_key_on_a_hovered_message_acts_on_it_but_typing_stays_text() {
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    h.get_all_by_label("Next meeting on Thursday?").next().unwrap().hover();
+    h.run();
+    h.key_press(egui::Key::R);
+    h.run();
+    h.get_by_label_contains("Replying to Lars Holm");
+    h.get_by_label("Cancel reply").click();
+    h.run();
+    type_into(&mut h, "Message Book club", "r");
+    h.get_all_by_label("Next meeting on Thursday?").next().unwrap().hover();
+    h.run();
+    assert!(h.query_by_label_contains("Replying to").is_none(), "typing r in the composer is text");
+}
+
+/// Up and Down move between messages by their "more" buttons; E edits your own; Escape leaves the message, not the
+/// chat.
+#[test]
+fn the_keyboard_moves_between_messages_and_acts_on_one() {
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    h.get_by_role_and_label(Role::Button, "Message actions: Lars Holm, Next meeting on Thursday?").focus();
+    h.run();
+    h.key_press(egui::Key::ArrowDown);
+    h.run();
+    let own = h.get_by_role_and_label(Role::Button, "Message actions: You, Thursday works.");
+    assert!(own.accesskit_node().is_focused(), "Down moves to the next message");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(!h.get_by_role_and_label(Role::Button, "Message actions: You, Thursday works.").accesskit_node().is_focused(), "Escape leaves it");
+    assert!(h.state().state.open.is_some(), "the chat stays open");
+    h.get_by_role_and_label(Role::Button, "Message actions: You, Thursday works.").focus();
+    h.run();
+    h.key_press(egui::Key::E);
+    h.run();
+    assert!(h.state().state.open.as_ref().unwrap().editing.is_some(), "E edits your own message");
+}
+
+/// Delete on a hovered message of your own asks first; + opens the reaction picker.
+#[test]
+fn delete_asks_first_and_plus_opens_the_reactions() {
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    h.get_by_label("Thursday works.").hover();
+    h.run();
+    h.key_press(egui::Key::Delete);
+    h.run();
+    h.get_by_role_and_label(Role::Dialog, "Delete this message?");
+    assert!(fake.take().iter().all(|c| !matches!(c, Command::Delete { .. })), "nothing deleted yet");
+    super::click_in_footer(&mut h, "Cancel");
+    h.run();
+    h.get_by_label("Thursday works.").hover();
+    h.run();
+    h.key_press(egui::Key::Plus);
+    h.run();
+    assert!(h.state().state.open.as_ref().unwrap().reacting.is_some(), "+ opens the reaction picker");
+}
+
 /// The open menu's row named `label`. A hovered or focused message's bar has buttons with some of the same names, so
 /// the menu's rows are found by their role.
 fn menu_row<'a>(h: &'a Harness<'static, PingCraftApp>, label: &'a str) -> egui_kittest::Node<'a> {
