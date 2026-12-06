@@ -87,6 +87,11 @@ fn screenshots_of_the_main_screens() {
             save(&mut h, &dir, &format!("accounts-{tag}"));
             h.get_by_label("Settings").click();
             h.run();
+            h.state_mut().state.shortcuts = true;
+            h.run();
+            save(&mut h, &dir, &format!("shortcuts-{tag}"));
+            h.state_mut().state.shortcuts = false;
+            h.run();
             for page in ["Appearance", "Notifications", "Emoji", "Security"] {
                 h.get_by_label("Pages").get_by_label(page).click();
                 h.run();

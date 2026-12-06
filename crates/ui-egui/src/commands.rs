@@ -7,7 +7,7 @@
 //! `Ctrl` is the Control key on macOS (Ctrl elsewhere): Settings ⌘, (the Craft apps'); Inbox ⌘1 and Accounts ⌘2;
 //! Search chats ⌘F (the Craft apps' find); Refresh F5 and ⌘R; the next and previous chat Ctrl+Tab / Ctrl+Shift+Tab,
 //! ⌥↓ / ⌥↑ and ⌘PgDn / ⌘PgUp; the next and previous unread chat Ctrl+⌥Tab / Ctrl+⌥⇧Tab and ⌥⇧↓ / ⌥⇧↑; mark the
-//! open chat read ⌘⇧A. Escape in an open chat goes back to the list when nothing else takes it (not a binding: the
+//! open chat read ⌘⇧A; every shortcut, Help › Keyboard shortcuts… ⌘/ (2026-12-06). Escape in an open chat goes back to the list when nothing else takes it (not a binding: the
 //! window's own Escape, `lib.rs`).
 //!
 //! Settings' own actions that take a value (a network's sound, a device to verify) are [`SettingAction`]s: their ids
@@ -58,11 +58,13 @@ pub enum AppCommand {
     PreviousUnread,
     /// Marks the open chat read.
     MarkRead,
+    /// Shows every keyboard shortcut (Help › Keyboard shortcuts…).
+    KeyboardShortcuts,
 }
 
 impl AppCommand {
     /// Every command, in the catalog's order.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Inbox,
         Self::Accounts,
         Self::Settings,
@@ -82,6 +84,7 @@ impl AppCommand {
         Self::NextUnread,
         Self::PreviousUnread,
         Self::MarkRead,
+        Self::KeyboardShortcuts,
     ];
 
     /// The id it is registered, bound and stored under. Never change one: a user's own shortcuts name it.
@@ -106,6 +109,8 @@ impl AppCommand {
             Self::NextUnread => "chats.next_unread",
             Self::PreviousUnread => "chats.previous_unread",
             Self::MarkRead => "chat.mark_read",
+            // craft-menu's Help kit's id, the same in every Craft app.
+            Self::KeyboardShortcuts => "help.keyboardShortcuts",
         }
     }
 
@@ -136,11 +141,12 @@ impl AppCommand {
             Self::NextUnread => tl!("Next unread chat"),
             Self::PreviousUnread => tl!("Previous unread chat"),
             Self::MarkRead => tl!("Mark as read"),
+            Self::KeyboardShortcuts => tl!("Keyboard shortcuts…"),
         }
     }
 
     /// Its default shortcuts, in craft-keymap's words; the first is the one menus show.
-    fn default_keys(self) -> &'static [&'static str] {
+    pub(crate) fn default_keys(self) -> &'static [&'static str] {
         match self {
             Self::Settings => &["Cmd+,"],
             Self::Inbox => &["Cmd+1"],
@@ -152,6 +158,7 @@ impl AppCommand {
             Self::NextUnread => &["Ctrl+Alt+Tab", "Alt+Shift+Down"],
             Self::PreviousUnread => &["Ctrl+Alt+Shift+Tab", "Alt+Shift+Up"],
             Self::MarkRead => &["Cmd+Shift+A"],
+            Self::KeyboardShortcuts => &["Cmd+/"],
             _ => &[],
         }
     }
@@ -164,7 +171,7 @@ impl AppCommand {
             Self::Inbox | Self::Accounts | Self::Settings | Self::Refresh | Self::VerifyThisDevice | Self::SignOut | Self::Search => signed_in,
             Self::NextChat | Self::PreviousChat | Self::NextUnread | Self::PreviousUnread => signed_in,
             Self::MarkRead => signed_in && state.open.is_some(),
-            Self::Appearance(_) => true,
+            Self::Appearance(_) | Self::KeyboardShortcuts => true,
             Self::ChangePassphrase => signed_in && state.passphrase == Some(true),
             // A new key only replaces one this device can open, or makes the first (encryption.rs).
             Self::NewRecoveryKey => signed_in && matches!(state.recovery, RecoveryStatus::On | RecoveryStatus::Off),
@@ -237,10 +244,12 @@ pub fn menu_bar() -> MenuBar {
             ],
         ),
         Menu::new(tl!("Chat"), vec![item(AppCommand::MarkRead)]),
+        Menu::new(tl!("Help"), vec![item(AppCommand::KeyboardShortcuts)]),
     ]);
     bar.tag_menu(tl!("File"), MenuRole::File);
     bar.tag_menu(tl!("Edit"), MenuRole::Edit);
     bar.tag_menu(tl!("View"), MenuRole::View);
+    bar.tag_menu(tl!("Help"), MenuRole::Help);
     bar.tag_item(&CommandRef::new(AppCommand::Settings.id()), ItemRole::Settings);
     bar
 }
