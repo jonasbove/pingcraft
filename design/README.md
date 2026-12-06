@@ -9,11 +9,10 @@ copies in `exports/2x/`.
 - **Layout language:** the Craft launcher's, as CraftCloud's v2 design uses it: dark `#121316`, 1 px hairlines,
   square corners, Archivo wide headlines with one accent word, Geist Mono caps for HUD labels, buttons and badges,
   Inter for body text, inverted primary buttons, mono meta lines with middots.
-- **Brand:** the logo is an engraved dolphin on a rounded orchid tile (`assets/logo/`, see "Logo" below), and the
-  accent is that orchid, `#b546c9`. It was chosen against every Craft app's colour in craft-launcher's
-  `crates/core/catalog.toml`: hue 291 sits between FilmCraft's violet (258) and EffectCraft's pink (329). The first
-  draft's yellow was dropped because it was close to AniCraft (`#dac604`) and to `warn`. `Brand/Mark` is the logo at
-  256 px as an image fill; every header and sheet hero uses that one component.
+- **Brand** (maintainer, 2026-12-06): the logo is an antenna tower sending a signal, in dark line art on a rounded
+  gold tile (`assets/logo/`, see "Logo" below). The gold, `#f5c211`, sits between AniCraft's yellow (`#dac604`) and
+  LightCraft's orange-gold (`#f2a516`) in craft-launcher's catalogue. It replaces the orchid dolphin (2026-11-24 to
+  2026-12-06). The frames below still show the orchid until the design is redrawn.
 - **Words** follow `GLOSSARY.md`: network, account, chat, inbox, message, bridge, risk level. "Room" never appears.
 
 ## Pages and frames
@@ -277,18 +276,14 @@ following (not checked against 0.18.1, so they may not be differences):
 
 ## Logo
 
-`assets/logo/pingcraft-logo.pcraft` is a PhotoCraft document, made like CraftCloud's logo PSD: a rounded-rectangle
-shape layer **Tile** (1600 px, corner radius 224, #b546c9) and the dolphin as a pixel layer **Dolphin** (the 2048 px
-cut-out at 76 %, centred), clipped to the tile. `tools/logo.py` builds it with `photocraft-cli` and exports
-`pingcraft-logo-{16,32,48,64,128,256,512,1024,1600}.png`, `pingcraft.ico` (16 to 256), `pingcraft.icns` (PNG
-chunks, 16 to 1024 and the @2x sizes) and `pingcraft-logo.webp`.
-
-The drawing came as black and white ink on a flat blue (#4da3c7). `logo.py --source` cuts it out by how much blue
-each pixel has (the ink is grey, so its coverage is one minus its blueness) and un-mixes the blue from the edges, so
-no blue fringe is left; the result is `assets/logo/pingcraft-dolphin.png`. The original drawing was supplied by the
-maintainer, who generated it with an AI image tool for PingCraft; it is under the repository's licence
-(`ATTRIBUTION.md`).
+`assets/logo/pingcraft-logo.pcraft` is a PhotoCraft document made only of shape layers, so it stays sharp at every
+size: **Tile** (1600 px, corner radius 224, #f5c211), **Legs** (two rounded lines from the tip), **Bars** (two
+curved lines between the legs, arcs around the tip), **Signal** (two arcs on each side of the tip, clear of the
+tower) and **Tip** (a dot), all in #121316. The 16 px icon comes from `pingcraft-logo-small.pcraft`, a simpler mark
+with heavier lines, no bars and one pair of arcs, since the full one blurs at that size. `tools/logo.py` builds both
+with `photocraft-cli` and exports `pingcraft-logo-{16,32,48,64,128,256,512,1024,1600}.png`, `pingcraft.ico` (16 to
+256), `pingcraft.icns` (PNG chunks, 16 to 1024 and the @2x sizes) and `pingcraft-logo.webp`.
 
 ```sh
-python3 -I -B design/tools/logo.py --photocraft /path/to/photocraft-cli [--source drawing.png]
+python3 -I -B design/tools/logo.py --photocraft /path/to/photocraft-cli
 ```
