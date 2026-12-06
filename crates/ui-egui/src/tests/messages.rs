@@ -481,6 +481,33 @@ fn delete_asks_first_and_plus_opens_the_reactions() {
     assert!(h.state().state.open.as_ref().unwrap().reacting.is_some(), "+ opens the reaction picker");
 }
 
+/// In the composer: Up in an empty box edits your last message, Ctrl+Shift+R replies to the last message, and Ctrl+E opens
+/// the emoji picker.
+#[test]
+fn the_composer_keys_edit_reply_and_open_the_emoji_picker() {
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    h.get_by_label("Message Book club").focus();
+    h.run();
+    h.key_press(egui::Key::ArrowUp);
+    h.run();
+    let editing = h.state().state.open.as_ref().unwrap().editing.as_ref().map(|(id, _)| id.0.clone());
+    assert_eq!(editing.as_deref(), Some("2"), "Up edits your last message");
+    h.get_by_label("Cancel editing").click();
+    h.run();
+    h.get_by_label("Message Book club").focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::R);
+    h.run();
+    let replying = h.state().state.open.as_ref().unwrap().replying.as_ref().map(|id| id.0.clone());
+    assert_eq!(replying.as_deref(), Some("4"), "Ctrl+Shift+R replies to the last message");
+    h.get_by_label("Message Book club").focus();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::E);
+    h.run();
+    h.get_by_label("Search emoji");
+}
+
 /// The open menu's row named `label`. A hovered or focused message's bar has buttons with some of the same names, so
 /// the menu's rows are found by their role.
 fn menu_row<'a>(h: &'a Harness<'static, PingCraftApp>, label: &'a str) -> egui_kittest::Node<'a> {

@@ -429,6 +429,7 @@ fn composer(ui: &mut Ui, open: &mut OpenChat, name: &str, chat: Option<&Chat>, o
     let editing = open.editing.as_ref().map(|(id, _)| id.clone());
     let replying = open.replying.as_ref().and_then(|id| open.message(id)).map(|m| (m.sender.clone(), m.own, crate::view::preview_text(&m.body)));
     let mut send = false;
+    let mut composer_act = None;
     egui::Panel::bottom("composer").frame(egui::Frame::new().inner_margin(Margin::ZERO)).show(ui, |ui| {
         let bar = |ui: &mut Ui, title: &str, line: &str, cancel: &str| -> bool {
             let mut cancelled = false;
@@ -495,6 +496,9 @@ fn composer(ui: &mut Ui, open: &mut OpenChat, name: &str, chat: Option<&Chat>, o
                     .show(ui);
                 let response = output.response.response;
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, &label));
+                if response.has_focus() {
+                    composer_keys(ui, open, edit_id, &mut composer_act);
+                }
                 if response.changed() {
                     // A finished `:name:` becomes its emoji.
                     if let Some(at) = output.cursor_range.map(|r| r.primary.index.0)
@@ -514,6 +518,9 @@ fn composer(ui: &mut Ui, open: &mut OpenChat, name: &str, chat: Option<&Chat>, o
             });
         });
     });
+    if let Some(act) = composer_act {
+        apply(open, act, out);
+    }
     if !send || open.draft.trim().is_empty() {
         return;
     }
@@ -558,6 +565,7 @@ fn reaction_picker(ctx: &egui::Context, open: &mut OpenChat, out: &mut Out) {
 /// The composer's emoji button and its picker. Returns the emoji chosen.
 fn emoji_button(ui: &mut Ui, edit_id: egui::Id) -> Option<String> {
     let t = Tokens::get(ui.ctx());
+    let open_now = ui.data_mut(|d| d.remove_temp::<bool>(edit_id.with("open-picker"))).unwrap_or(false);
     let pick = ui.add(
         egui::Button::new(emoji::symbol("😀", 16.0, Color32::PLACEHOLDER))
             .stroke(Stroke::new(1.0, t.line_strong))
@@ -565,6 +573,10 @@ fn emoji_button(ui: &mut Ui, edit_id: egui::Id) -> Option<String> {
             .min_size(Vec2::splat(t.control)),
     );
     pick.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Emoji")));
+    // Ctrl+E (Cmd+E) in the composer asked for the picker last frame.
+    if open_now {
+        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&pick));
+    }
     let mut chosen = None;
     egui::Popup::menu(&pick).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         chosen = crate::picker::picker(ui, edit_id.with("picker"));
@@ -573,6 +585,26 @@ fn emoji_button(ui: &mut Ui, edit_id: egui::Id) -> Option<String> {
         }
     });
     chosen
+}
+
+/// The keys of the composer while it has the keyboard (Jonas, 2026-12-06): Up in an empty composer edits your last
+/// message, as in Discord; Ctrl+Shift+R (Cmd+Shift+R) replies to the chat's last message (Alt with a letter never reaches the composer: the runtime takes it first); Ctrl+E (Cmd+E on macOS) opens the emoji picker.
+fn composer_keys(ui: &Ui, open: &OpenChat, edit_id: egui::Id, act: &mut Option<Act>) {
+    if open.draft.is_empty() && open.editing.is_none() && ui.input(|i| i.modifiers.is_none() && i.key_pressed(egui::Key::ArrowUp)) {
+        let last = open.messages.iter().rev().find(|m| m.own && m.can.edit && matches!(m.body, pingcraft_core::MessageBody::Text(_)));
+        if let Some(message) = last {
+            *act = Some(Act::Edit(message.id.clone()));
+        }
+    }
+    if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::R)) {
+        let last = open.messages.iter().rev().find(|m| m.can.reply && m.body != pingcraft_core::MessageBody::Deleted);
+        if let Some(message) = last {
+            *act = Some(Act::Reply(message.id.clone()));
+        }
+    }
+    if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::E)) {
+        ui.data_mut(|d| d.insert_temp(edit_id.with("open-picker"), true));
+    }
 }
 
 /// Where the composer's text cursor is (a char index), if it has one.
