@@ -89,8 +89,10 @@ impl egui::Plugin for BeforeInput {
 /// so the tests draw the same on every machine.
 pub(super) fn context() -> egui::Context {
     let ctx = egui::Context::default();
-    crate::framework::install_headless(&ctx);
+    // First, as the app's `raw_input_hook` runs before egui's plugins: craft-ui's own input hook takes Alt with a letter
+    // for the menu bar, and a message takes some of those first (`message::take_arrows`).
     ctx.add_plugin(BeforeInput);
+    crate::framework::install_headless(&ctx);
     crate::emoji::stack(crate::emoji::EMBEDDED.map(egui::FontData::from_static), craft_ui::fonts::SystemFonts::Off).install(&ctx);
     ctx
 }

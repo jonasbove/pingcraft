@@ -268,6 +268,9 @@ fn screenshots_of_the_message_menu_and_details() {
         h.event(egui::Event::ModifiersChanged(egui::Modifiers::SHIFT));
         h.run();
         save(&mut h, &dir, &format!("hover-shift-{tag}"));
+        h.event(egui::Event::ModifiersChanged(egui::Modifiers::SHIFT | egui::Modifiers::ALT));
+        h.run();
+        save(&mut h, &dir, &format!("hover-shift-alt-{tag}"));
         h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
         h.run();
         h.get_by_role_and_label(egui::accesskit::Role::Button, "Message actions: Lars, Party at mine 🎉👍🏽🇩🇰 bring snacks 🍕").click();

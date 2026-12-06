@@ -274,8 +274,10 @@ fn bar_shown(ui: &Ui, message: &Message) -> bool {
 }
 
 /// The bar over a hovered message, at `corner` (its top-right) and kept inside the chat `column`: the quick reactions,
-/// more reactions, reply and forward. With Shift held, as in Discord, every action of the menu, each with its key, in
-/// place of the quick reactions (so it fits a narrow window); a Shift-click on delete deletes without asking.
+/// more reactions, reply and forward. With Shift held, as in Discord, every action of the menu in place of the quick
+/// reactions (so it fits a narrow window); a Shift-click on delete deletes without asking. With Alt held, each icon's
+/// key shows in a small label above it, drawn over the bar so the bar keeps its width (Jonas, 2026-12-06: the keys
+/// beside the icons made the Shift bar too long).
 fn hover_bar(
     ctx: &egui::Context,
     message: &Message,
@@ -287,6 +289,9 @@ fn hover_bar(
     use crate::widgets::icon;
     let t = Tokens::get(ctx);
     let shift = ctx.input(|i| i.modifiers.shift);
+    let alt = ctx.input(|i| i.modifiers.alt);
+    // The keys, painted over everything above their icons while Alt is held.
+    let hints = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, more_id(message).with("bar-keys")));
     let text = match &message.body {
         MessageBody::Text(text) => Some(text.clone()),
         _ => None,
@@ -304,11 +309,16 @@ fn hover_bar(
                 ui,
                 |ui| {
                     ui.horizontal(|ui| {
-                        // An icon button named `label`, with its key shown beside it while Shift is held.
+                        // An icon button named `label`, with its key above it while Alt is held.
                         let mut button = |ui: &mut Ui, spec: craft_ui::primitives::IconSpec<'_>, label: &str, key: &str| {
                             let shown = craft_ui::buttons::IconButton::new(spec).label(label.to_owned()).show(ui);
-                            if shift && !key.is_empty() {
-                                ui.label(RichText::new(key).size(t.caption).color(t.muted));
+                            if alt && !key.is_empty() {
+                                let at = shown.response.rect.center_top() - egui::vec2(0.0, 6.0);
+                                let galley = hints.layout_no_wrap(key.to_owned(), egui::FontId::proportional(t.caption), t.ink_strong);
+                                let plate = Rect::from_center_size(at - egui::vec2(0.0, galley.size().y / 2.0), galley.size() + egui::vec2(8.0, 2.0));
+                                hints.rect_filled(plate, t.radius_control, t.raised);
+                                hints.rect_stroke(plate, t.radius_control, t.hairline(), egui::StrokeKind::Inside);
+                                hints.galley(plate.center() - galley.size() / 2.0, galley, t.ink_strong);
                             }
                             focused |= shown.response.has_focus();
                             shown.response.clicked()
@@ -389,6 +399,8 @@ fn reaction_label(message: &Message, key: &str) -> String {
 /// keys to the menu.
 pub fn keys(ui: &mut Ui, messages: &[Message], cx: &Cx<'_>, out: &mut Out) -> Option<Act> {
     let ctx = ui.ctx().clone();
+    // Whether a message takes Alt with its keys before the next frame (`take_arrows`): only while one is the target.
+    ctx.data_mut(|d| d.insert_temp(arrows_id().with("alt-armed"), false));
     let more = |m: &Message| ctx.data(|d| d.get_temp::<egui::Response>(more_id(m)));
     let focused = messages.iter().position(|m| more(m).is_some_and(|r| r.has_focus()));
     let target = match focused {
@@ -405,7 +417,18 @@ pub fn keys(ui: &mut Ui, messages: &[Message], cx: &Cx<'_>, out: &mut Out) -> Op
     if message.body == MessageBody::Deleted || menu_open {
         return None;
     }
-    let key = |key: egui::Key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+    ctx.data_mut(|d| d.insert_temp(arrows_id().with("alt-armed"), true));
+    // Alt with a key (Jonas, 2026-12-06: the keys the bar shows while Alt is held), taken out of the input before the
+    // runtime saw them, which gives Alt with a letter to the menu bar: each is a key press here, and Shift+Alt+Delete
+    // deletes without asking.
+    let pending =
+        std::cell::RefCell::new(ctx.data_mut(|d| d.remove_temp::<Vec<(egui::Key, bool)>>(arrows_id().with("alt-keys"))).unwrap_or_default());
+    let key = |key: egui::Key| {
+        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key)) || {
+            let mut pending = pending.borrow_mut();
+            pending.iter().position(|(k, _)| *k == key).map(|at| pending.remove(at)).is_some()
+        }
+    };
     // craft-ui's runtime turns the arrows, Escape and Delete into intents; those no control took are the window's.
     let window = |take: &mut dyn FnMut(&mut craft_ui::runtime::keys::Intents) -> bool| {
         craft_ui::runtime::keys::with_window_intents(&ctx, false, |intents| take(intents))
@@ -446,6 +469,14 @@ pub fn keys(ui: &mut Ui, messages: &[Message], cx: &Cx<'_>, out: &mut Out) -> Op
         _ => None,
     };
     let id = || message.id.clone();
+    let shift_alt_delete = pending.borrow().iter().position(|(k, shift)| *k == egui::Key::Delete && *shift);
+    if message.can.delete
+        && let Some(at) = shift_alt_delete
+    {
+        pending.borrow_mut().remove(at);
+        out.push(Command::Delete { chat: cx.chat.clone(), message: id() });
+        return None;
+    }
     if message.can.reply && key(egui::Key::R) {
         return Some(Act::Reply(id()));
     }
@@ -487,10 +518,31 @@ fn arrows_id() -> egui::Id {
     egui::Id::unique("pingcraft-message-arrows")
 }
 
-/// Before each frame, from the window's input hook: while a message's "more" button has the keyboard, takes Up and
-/// Down (with no modifiers) out of the input, for [`keys`] to move to the message before or after. Otherwise egui and
-/// craft-ui's runtime would take them first and move the focus to whatever control lies nearest.
+/// The keys a message takes with Alt: the same as without it.
+const ALT_KEYS: [egui::Key; 9] =
+    [egui::Key::R, egui::Key::E, egui::Key::F, egui::Key::P, egui::Key::C, egui::Key::I, egui::Key::S, egui::Key::Plus, egui::Key::Delete];
+
+/// Before each frame, from the window's input hook. While a message is the keys' target (hovered, or reached with
+/// Tab), takes Alt with one of its keys out of the input, for [`keys`]: the runtime gives Alt with a letter to the menu
+/// bar (Alt+F, File), so it would never reach the message. While a message's "more" button has the keyboard, takes Up
+/// and Down (with no modifiers) too, to move to the message before or after: egui and craft-ui's runtime would take
+/// them first and move the focus to whatever control lies nearest.
 pub fn take_arrows(ctx: &egui::Context, raw: &mut egui::RawInput) {
+    if ctx.data(|d| d.get_temp::<bool>(arrows_id().with("alt-armed")).unwrap_or(false)) {
+        let mut taken: Vec<(egui::Key, bool)> = Vec::new();
+        raw.events.retain(|event| match event {
+            egui::Event::Key { key, pressed, modifiers, .. } if modifiers.alt && !modifiers.command && !modifiers.ctrl && ALT_KEYS.contains(key) => {
+                if *pressed {
+                    taken.push((*key, modifiers.shift));
+                }
+                false
+            }
+            _ => true,
+        });
+        if !taken.is_empty() {
+            ctx.data_mut(|d| d.insert_temp(arrows_id().with("alt-keys"), taken));
+        }
+    }
     let Some(button) = ctx.data(|d| d.get_temp::<egui::Id>(arrows_id())) else { return };
     if ctx.memory(|m| m.focused()) != Some(button) {
         return;
