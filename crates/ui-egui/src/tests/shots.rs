@@ -344,6 +344,9 @@ fn demo_screenshots() {
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Message actions: Mei, Yes! What an ending. I did not see that twist coming 😮").click();
     h.run();
     save(&mut h, &dir, "2-message-menu");
+    h.get_by_label("React with 😂").hover();
+    h.run();
+    save(&mut h, &dir, "2b-message-menu-hover-emoji");
     h.key_press(egui::Key::Escape);
     h.run();
     h.state_mut().state.shortcuts = true;
