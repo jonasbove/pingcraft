@@ -854,6 +854,11 @@ from craft-libs' own pieces and writes the gap down here, for a craft-libs chang
   itself (`emoji::web`, as before) and installs the stack again with it as `Emoji::color`. Missing in craft-libs: a
   way to fetch a served face at install (as `ui_downloads` does for the interface language's scripts) and to name a
   served face as a family's first face.
+  Because the system fonts come first, a computer with its own emoji font (Deoxys has an older bitmap Noto Color
+  Emoji) drew the emoji in craft-ui's own text, such as menus and dialogs, with that font: scaled and blurry
+  (maintainer, 2026-12-06). Stopgap: `emoji::ahead_of_system_fonts` also puts the colour face at the end of each
+  family's own faces (after the interface and script faces, before the system fonts; not monospace). Missing in
+  craft-libs: a way to have the app's embedded colour emoji face asked before the system fonts.
 - **A browser `FontFetcher`.** craft-ui defines the trait but ships no implementation; vectorcraft-web carries its
   own (`BrowserFetcher`). PingCraft does not need one while the stopgap above stands.
 - **Icons the catalogue lacks** (`craft_ui` icons at the pinned revision): notifications off (a bell with a slash;

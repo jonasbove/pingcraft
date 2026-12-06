@@ -216,3 +216,61 @@ fn screenshots_of_imported_themes() {
         save(&mut h, &dir, &format!("{format}-chat"));
     }
 }
+
+/// A message with emoji: its menu, and its details with several read receipts, dark and narrow.
+#[test]
+fn screenshots_of_the_message_menu_and_details() {
+    let Some(dir) = std::env::var_os("PINGCRAFT_SHOTS").map(|d| std::path::PathBuf::from(d).join("details")) else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    for (tag, size, system) in [
+        ("narrow", egui::vec2(800.0, 600.0), false),
+        ("wide", egui::vec2(1200.0, 800.0), false),
+        ("wide-system-fonts", egui::vec2(1200.0, 800.0), true),
+    ] {
+        let fake = Fake::default();
+        let mut h = app(&fake, Appearance::Dark, size);
+        if system {
+            // As the app installs them: installed fonts asked for characters the stack lacks.
+            crate::emoji::install(&h.ctx);
+        }
+        fake.tell([
+            Event::SignedIn { user: "@ana:example.org".into() },
+            Event::Connection(pingcraft_core::ConnectionState::Online),
+            Event::Recovery(pingcraft_core::encryption::RecoveryStatus::On),
+            Event::Inbox(InboxChange::Reset(chats())),
+        ]);
+        h.run();
+        h.get_by_label_contains("Book club, on Telegram").click();
+        h.run();
+        let mut m = message(
+            "1",
+            "Lars",
+            false,
+            pingcraft_core::MessageBody::Text("Party at mine 🎉👍🏽🇩🇰 bring snacks 🍕".into()),
+            pingcraft_core::SendState::Sent,
+        );
+        m.can = super::messages::THEIRS;
+        fake.tell([Event::Messages { chat: ChatId("!book".into()), messages: vec![m] }]);
+        h.run();
+        h.get_by_label("Message actions: Lars, Party at mine 🎉👍🏽🇩🇰 bring snacks 🍕").click();
+        h.run();
+        save(&mut h, &dir, &format!("menu-{tag}"));
+        h.get_by_label("Details").click();
+        h.run();
+        fake.tell([Event::Details {
+            chat: ChatId("!book".into()),
+            message: pingcraft_core::MessageId("1".into()),
+            details: pingcraft_core::MessageDetails {
+                sent: pingcraft_core::Timestamp(1_795_000_000_000),
+                encrypted: true,
+                read_by: ["Mei Tanaka 🌸", "Lars Holm", "Ana Berg", "Jonas", "Signe Krogh", "Ole Brun"]
+                    .iter()
+                    .map(|n| ((*n).to_owned(), Some(pingcraft_core::Timestamp(1_795_000_060_000))))
+                    .collect(),
+                versions: vec![],
+            },
+        }]);
+        h.run();
+        save(&mut h, &dir, &format!("details-{tag}"));
+    }
+}

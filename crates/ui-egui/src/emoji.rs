@@ -54,9 +54,27 @@ pub fn stack(colour: Option<FontData>, system: SystemFonts) -> Stack {
     let fonts = UiFonts::new(&SCRIPTS).family(Family::named(FAMILY)).emoji(emoji).system_fonts(system);
     let mut stack = fonts.stack();
     if let Some(colour) = colour {
-        stack.insert(&FontRef::named(FAMILY), 0, COLOR_FACE, colour);
+        stack.insert(&FontRef::named(FAMILY), 0, COLOR_FACE, colour.clone());
+        ahead_of_system_fonts(&mut stack, &colour);
     }
     stack
+}
+
+/// craft-ui asks the installed system fonts before the app's emoji faces. A computer with its own emoji font (often
+/// an older bitmap one) would then draw the emoji in craft-ui's own text, such as menus and dialogs, with that font,
+/// scaled and blurred. So the colour face is also put at the end of each family's own faces, after the interface and
+/// script faces (which keep the digits, `#` and `*` as text) and before the system fonts. Monospace is left alone.
+fn ahead_of_system_fonts(stack: &mut Stack, colour: &FontData) {
+    let families: Vec<FontRef> = stack
+        .weights()
+        .iter()
+        .map(|(family, _)| family.clone())
+        .filter(|family| *family != FontRef::monospace() && *family != FontRef::named(FAMILY))
+        .collect();
+    for family in families {
+        let end = stack.chain(&family).len();
+        stack.insert(&family, end, COLOR_FACE, colour.clone());
+    }
 }
 
 /// Installs the interface's fonts on `ctx`, with the embedded colour emoji face where the build has one, and in the
@@ -286,7 +304,7 @@ pub fn is_large(text: &str, presentation: EmojiPresentation) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{EMOJI_LINE, INLINE_SCALE, LARGE_SCALE, body, is_emoji, is_large, job, symbol, text};
+    use super::{COLOR_FACE, EMOJI_LINE, INLINE_SCALE, LARGE_SCALE, body, is_emoji, is_large, job, symbol, text};
     use egui::Color32;
     use egui::text::{LayoutJob, TextFormat};
     use pingcraft_core::EmojiPresentation::{self, EmojiFirst, Unicode};
@@ -402,5 +420,18 @@ mod tests {
         assert!(is_large("☺", signal) && !is_large("☺", Unicode));
         let on = |p: EmojiPresentation| sections(&text("so ☺ today", 14.0, Color32::WHITE, p)).len();
         assert_eq!((on(signal), on(Unicode)), (3, 1));
+    }
+
+    /// Menus and dialogs are craft-ui's text, in its own families: the colour face is in their chains, which come
+    /// before the system fonts, so an installed emoji font never draws their emoji.
+    #[test]
+    fn the_colour_face_comes_before_the_system_fonts_in_craft_ui_text() {
+        let colour = egui::FontData::from_static(b"not a real font, only its place is checked");
+        let stack = super::stack(Some(colour), craft_ui::fonts::SystemFonts::default());
+        let proportional = stack.chain(&craft_ui::fonts::FontRef::proportional());
+        let at = proportional.iter().position(|name| name == COLOR_FACE).expect("in the proportional chain");
+        assert!(at > 0, "after the interface face, so digits stay text: {proportional:?}");
+        assert!(!stack.chain(&craft_ui::fonts::FontRef::monospace()).iter().any(|name| name == COLOR_FACE));
+        assert_eq!(stack.chain(&super::FontRef::named(super::FAMILY)).first().map(String::as_str), Some(COLOR_FACE));
     }
 }
