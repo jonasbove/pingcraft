@@ -9,7 +9,7 @@
 
 use std::sync::LazyLock;
 
-use craft_theme::{AppChoice, AppDefaults, AppSizes, ComponentSet, ModeChoice, Selection, Size, SuiteChoice, ThemeDef, ThemeId, ThemePair};
+use craft_theme::{AppChoice, AppDefaults, AppSizes, ComponentSet, ModeChoice, Rgba, Selection, Size, SuiteChoice, ThemeDef, ThemeId, ThemePair};
 
 /// The id prefix of PingCraft's own themes.
 pub const PREFIX: &str = "pingcraft.";
@@ -51,6 +51,32 @@ pub fn own_theme(id: &ThemeId) -> Option<&'static ThemeDef> {
     own().iter().find(|t| t.id == *id)
 }
 
+/// PingCraft's brand gold, the logo's tile (maintainer, 2026-12-06).
+pub const GOLD: Rgba = Rgba::rgb(0xf5, 0xc2, 0x11);
+
+/// The built-ins that show PingCraft's gold as their accent: craft-libs' default theme and the app default. Craft apps
+/// usually get their accent from their own section in craft-libs' default theme; PingCraft sets it here instead
+/// (maintainer, 2026-12-06), with craft-theme's own `with_accent`, so the contrast pass fits the accent's text as it
+/// does for a user's accent. Any other theme keeps its own accent.
+const GOLD_THEMES: [&str; 2] = [craft_theme::SUITE_DEFAULT, craft_theme::APP_DEFAULT];
+
+/// The built-in `id` with PingCraft's gold accent, when it is one of [`GOLD_THEMES`]. Its id is PingCraft's own
+/// (`pingcraft.gold.<name>`), since `craft.` ids are the built-ins'.
+pub fn gold(id: &ThemeId) -> Option<&'static ThemeDef> {
+    static GOLDEN: LazyLock<Vec<(ThemeId, ThemeDef)>> = LazyLock::new(|| {
+        craft_theme::builtins()
+            .iter()
+            .filter(|t| GOLD_THEMES.contains(&t.id.as_str()))
+            .filter_map(|t| {
+                let mut theme = t.with_accent(GOLD);
+                theme.id = ThemeId::parse(&format!("{PREFIX}gold.{}", t.id.as_str().strip_prefix("craft.")?)).ok()?;
+                Some((t.id.clone(), theme))
+            })
+            .collect()
+    });
+    GOLDEN.iter().find(|(builtin, _)| builtin == id).map(|(_, theme)| theme)
+}
+
 /// The craft-libs built-in a theme of PingCraft's own becomes once craft-libs ships it: `craft.<name>`.
 pub fn builtin_for(id: &ThemeId) -> Option<ThemeId> {
     let name = id.as_str().strip_prefix(PREFIX)?;
@@ -80,7 +106,7 @@ pub fn selection(suite: &SuiteChoice, app: &AppChoice) -> Selection {
 
 #[cfg(test)]
 mod tests {
-    use super::{PREFIX, builtin_for, own};
+    use super::{GOLD, PREFIX, builtin_for, gold, own};
 
     /// Every file is read, each under its own PingCraft id, never a reserved `craft.` one.
     #[test]
@@ -93,5 +119,16 @@ mod tests {
             // Until craft-libs ships it, there is no built-in to move to.
             assert!(builtin_for(&theme.id).is_none() || craft_theme::builtins().iter().any(|b| Some(&b.id) == builtin_for(&theme.id).as_ref()));
         }
+    }
+
+    /// craft-libs' default theme shows PingCraft's gold as its accent, under PingCraft's own id; another built-in
+    /// keeps its own accent.
+    #[test]
+    fn the_default_theme_takes_the_gold_accent() {
+        let default = gold(&craft_theme::ThemeId::suite_default()).expect("the default theme has a gold copy");
+        assert_eq!(default.seeds.accent, GOLD);
+        assert!(default.id.as_str().starts_with(PREFIX), "{}", default.id.as_str());
+        let other = craft_theme::builtins().iter().find(|t| !super::GOLD_THEMES.contains(&t.id.as_str())).expect("another built-in");
+        assert!(gold(&other.id).is_none());
     }
 }

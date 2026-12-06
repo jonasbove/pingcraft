@@ -938,6 +938,14 @@ Decided here the conservative way, each easy to change:
 
 ## Later, not yet planned
 
+- **PingCraft in the Craft launcher** (maintainer, 2026-12-06): only once PingCraft is much more mature, not at
+  0.2.0. The launcher installs apps from their GitHub releases, and its catalogue is built and signed by ArtCraft's
+  own services (outside apps like MailCraft are listed there as `kind = "community"`, with an icon ArtCraft hosts).
+  So it is a request to ArtCraft then, with the gold (`#f5c211`) as the catalogue colour.
+- **The gold accent's home** (maintainer, 2026-12-06): PingCraft sets it itself, over craft-libs' default theme
+  (`themes::gold`), not through a PingCraft section in craft-libs' ArtCraft theme as WordCraft, PDFCraft,
+  DeckCraft and SoundCraft have. Revisit if craft-libs asks for every app's accent to live there.
+
 - **Network colours and the network filter in the inbox** (maintainer, 2026-11-24; in the design as
   `inbox-networks`, not built). Each network's tag gets its own colour, and a row of toggles hides or shows each
   network's chats. Open questions before it becomes tickets, to grill the maintainer on:

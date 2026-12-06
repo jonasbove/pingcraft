@@ -135,6 +135,10 @@ impl PingCraftApp {
         if let Some(own) = themes::own_theme(&id) {
             return framework::ThemeSource::Held(std::sync::Arc::new(own.clone()));
         }
+        // craft-libs' default theme shows PingCraft's gold accent.
+        if let Some(gold) = themes::gold(&id) {
+            return framework::ThemeSource::Held(std::sync::Arc::new(gold.clone()));
+        }
         if id.is_builtin() {
             return framework::ThemeSource::BuiltIn(id);
         }
