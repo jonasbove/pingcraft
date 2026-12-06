@@ -597,19 +597,21 @@ fn row_menu(ui: &mut Ui, chat: &Chat, row: &egui::Response, more: Option<&egui::
     ui.data_mut(|d| d.insert_temp(menu_id, false));
     menu.show(ui, |ui, _| {
         ui.data_mut(|d| d.insert_temp(menu_id, true));
-        let item = |ui: &mut Ui, label: &str| MenuItem::new(label.to_owned()).shortcut(mnemonic(label)).show(ui).ran;
-        if item(ui, if chat.pinned { tl!("Un&pin from the top of the inbox") } else { tl!("&Pin to the top of the inbox") }) {
+        // Each row shows the key the chat row takes; its `&` letter, where the words have that letter, also runs it in
+        // the open menu.
+        let item = |ui: &mut Ui, label: &str, key: &str| MenuItem::new(label.to_owned()).shortcut(key.to_owned()).show(ui).ran;
+        if item(ui, if chat.pinned { tl!("Un&pin from the top of the inbox") } else { tl!("&Pin to the top of the inbox") }, "P") {
             out.push(row_command(chat, RowAction::Pin));
         }
-        let read = if chat.unread > 0 || chat.marked_unread { tl!("Mark as read (&U)") } else { tl!("Mark as &unread") };
-        if item(ui, read) {
+        let read = if chat.unread > 0 || chat.marked_unread { tl!("Mark as read") } else { tl!("Mark as &unread") };
+        if item(ui, read, "U") {
             out.push(row_command(chat, RowAction::ReadOrUnread));
         }
-        if item(ui, if chat.is_archived() { tl!("Move back to the inbox (&A)") } else { tl!("&Archive") }) {
+        if item(ui, if chat.is_archived() { tl!("Move b&ack to the inbox") } else { tl!("&Archive") }, "A") {
             out.push(row_command(chat, RowAction::Archive));
         }
         if chat.muted.is_some() {
-            if item(ui, tl!("Turn notifications back on (&M)")) {
+            if item(ui, tl!("Turn notifications back on"), "M") {
                 out.push(row_command(chat, RowAction::MuteOrUnmute));
             }
         } else {
@@ -618,16 +620,11 @@ fn row_menu(ui: &mut Ui, chat: &Chat, row: &egui::Response, more: Option<&egui::
                     out.push(row_command(chat, RowAction::MuteFor(hours)));
                 }
             }
-            if item(ui, tl!("&Mute until you turn it back on")) {
+            if item(ui, tl!("&Mute until you turn it back on"), "M") {
                 out.push(row_command(chat, RowAction::MuteOrUnmute));
             }
         }
     });
-}
-
-/// The letter a `&` marks in a menu label, in capitals, for the row's shortcut column.
-fn mnemonic(label: &str) -> String {
-    label.split('&').nth(1).and_then(|rest| rest.chars().next()).map(|c| c.to_uppercase().to_string()).unwrap_or_default()
 }
 
 /// A chat row's keys: on the row with the keyboard, or on the hovered row while nothing has the keyboard. P pins or

@@ -254,6 +254,31 @@ fn a_wrong_unlock_passphrase_is_said_and_signing_out_is_offered() {
     assert!(matches!(&fake.take()[..], [Command::SignOut]));
 }
 
+/// A hovered row's "…" opens its menu without opening the chat; behind a sheet, a hovered row takes no key.
+#[test]
+fn a_chat_rows_more_button_opens_its_menu_and_a_sheet_stops_its_keys() {
+    let fake = Fake::default();
+    let mut h = signed_in(&fake);
+    fake.take();
+    let row = "Book club, on Telegram";
+    h.get_by_label_contains(row).hover();
+    h.run();
+    h.get_by_label("Chat actions: Book club").click();
+    h.run();
+    h.get_by_label("Pin to the top of the inbox");
+    assert!(h.state().state.open.is_none(), "the chat stays closed");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.state_mut().state.shortcuts = true;
+    h.run();
+    h.get_by_label_contains(row).hover();
+    h.run();
+    h.key_press(egui::Key::A);
+    h.run();
+    let sent = fake.take();
+    assert!(!sent.iter().any(|c| matches!(c, Command::Archive { .. })), "no key behind a sheet: {sent:?}");
+}
+
 /// A chat row's menu opens with a right-click or from its "…" while hovered, and the row takes P, U, A and M.
 #[test]
 fn a_chat_row_has_a_menu_and_keys() {

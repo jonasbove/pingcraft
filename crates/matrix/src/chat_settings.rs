@@ -210,6 +210,24 @@ impl Connection {
     }
 
     /// Takes the "marked unread" off a chat that was opened. Harmless when it has none.
+    /// Marks a chat that isn't open as read (a chat row's menu or its U key): a read receipt on its latest event, as
+    /// opening it to the end would send, so its unread count goes to zero. A chat whose latest event is not yet from
+    /// the server (one of the user's own, still sending) has nothing more to read.
+    pub async fn mark_read_unopened(&self, chat: &ChatId) -> Result<(), String> {
+        use matrix_sdk::latest_events::LatestEventValue;
+        use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
+        use matrix_sdk::ruma::events::receipt::ReceiptThread;
+        let room = self.room(chat)?;
+        if let LatestEventValue::Remote(event) = room.latest_event()
+            && let Some(id) = event.event_id()
+        {
+            room.send_single_receipt(ReceiptType::Read, ReceiptThread::Unthreaded, id.to_owned())
+                .await
+                .map_err(|e| problem("the chat could not be marked read", e))?;
+        }
+        Ok(())
+    }
+
     pub async fn opened(&self, chat: &ChatId) -> Result<Option<Chat>, String> {
         let room = self.room(chat)?;
         if !room.is_marked_unread() {

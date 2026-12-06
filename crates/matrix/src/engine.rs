@@ -828,6 +828,9 @@ async fn chat_setting(s: &SignedIn, command: Command) -> Result<Option<pingcraft
         Command::MarkRead(chat) => {
             if let Some((_, timeline)) = s.chat.as_ref().filter(|(open, _)| *open == chat) {
                 let _ = timeline.mark_read().await;
+            } else {
+                // A chat row's menu or key, for a chat that isn't open.
+                c.mark_read_unopened(&chat).await?;
             }
             return c.opened(&chat).await;
         }
