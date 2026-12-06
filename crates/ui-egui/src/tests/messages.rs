@@ -394,7 +394,7 @@ fn holding_shift_shows_every_action_and_deletes_without_asking() {
     for name in ["Edit", "Pin in this chat", "Copy text", "Select", "Details", "Delete without asking"] {
         h.get_by_role_and_label(Role::Button, name);
     }
-    h.get_by_label("Del");
+    assert!(h.query_by_label("Del").is_none(), "no keys beside the icons");
     fake.take();
     h.get_by_role_and_label(Role::Button, "Delete without asking").click_modifiers(egui::Modifiers::SHIFT);
     h.run();
@@ -545,6 +545,29 @@ fn a_click_in_the_bar_leaves_the_keys_to_the_hovered_message() {
     h.run();
     let replying = h.state().state.open.as_ref().unwrap().replying.as_ref().map(|id| id.0.clone());
     assert_eq!(replying.as_deref(), Some("2"), "R replies to the hovered message, not the one clicked before");
+}
+
+/// Alt with a message's key acts on the hovered message, though the menu bar takes Alt with a letter elsewhere (Alt+F
+/// is File); Shift+Alt+Delete deletes without asking.
+#[test]
+fn alt_with_a_key_acts_on_the_hovered_message() {
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    h.get_by_label("Thursday works.").hover();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::F);
+    h.run();
+    assert!(h.state().state.open.as_ref().unwrap().forwarding.is_some(), "Alt+F forwards the hovered message");
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    fake.take();
+    h.get_by_label("Thursday works.").hover();
+    h.run();
+    h.key_press_modifiers(egui::Modifiers::ALT | egui::Modifiers::SHIFT, egui::Key::Delete);
+    h.run();
+    let sent = fake.take();
+    assert!(matches!(&sent[..], [Command::Delete { message, .. }] if message.0 == "2"), "{sent:?}");
+    assert!(h.query_by_role_and_label(Role::Dialog, "Delete this message?").is_none(), "no confirmation");
 }
 
 /// The open menu's row named `label`. A hovered or focused message's bar has buttons with some of the same names, so
