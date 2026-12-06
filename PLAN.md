@@ -412,8 +412,14 @@ top-right corner holds the quick reactions, more reactions, reply and forward; h
 every menu action, each with its key, and a Shift-click on delete deletes without asking; the "…" button shows only
 on hover or keyboard focus but is always there for Tab and screen readers; the menu has the quick reactions in one
 line (craft-ui's `MenuIconRow`) and each row shows its key (R reply, C copy, F forward, P pin, S select, I details,
-E edit, D delete, + more reactions). Reply, forward and add-reaction icons are PingCraft's copies of Lucide's until
-storytold/craft-libs#6014 lands. Other differences from the draft frames: the pinned bar steps through the pins with a "next" button
+E edit, D delete, + more reactions). The same keys act on the hovered message (while nothing has the keyboard) or
+the one reached with Tab, Up and Down move between messages and Escape leaves one; the composer takes Up (edit your
+last message, in an empty box), Ctrl+Shift+R (reply to the last message) and Ctrl+E (emoji). A chat row has a menu
+from a right-click, the Menu key or a "…" in place of the time while hovered (pin, read or unread, archive, mute),
+and takes P, U, A and M; a reaction has a menu (yours added or taken away, another reaction) and says who reacted on
+hover; an account row's right-click offers Reconnect and Remove…; Help › Keyboard shortcuts… (⌘/) lists every key.
+All of these were built without frames (maintainer, 2026-12-06), for the design to be redrawn. Reply, forward and
+add-reaction icons are PingCraft's copies of Lucide's until storytold/craft-libs#6014 lands. Other differences from the draft frames: the pinned bar steps through the pins with a "next" button
 instead of ALL PINNED; the forward sheet picks one chat with radio buttons; the typing line sits over the composer
 instead of under the last message.
 
