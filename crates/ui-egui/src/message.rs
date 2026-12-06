@@ -188,13 +188,17 @@ fn contents(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out, act: &mu
     }
     // The text is selectable, so it takes right-clicks itself: it opens the same menu.
     let text = body(ui, &message.body, cx.emoji);
+    // The reactions' own menus first: the first menu that asks takes a right-click, and the message's menu would take
+    // one on a reaction too.
+    if !message.reactions.is_empty()
+        && let Some(a) = reactions(ui, message, cx, out)
+    {
+        *act = Some(a);
+    }
     if let Some(more) = more_button(ui, message)
         && let Some(a) = menu(ui, message, cx, out, &more, &text)
     {
         *act = Some(a);
-    }
-    if !message.reactions.is_empty() {
-        reactions(ui, message, cx, out);
     }
 }
 
@@ -221,7 +225,7 @@ fn head(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out) -> Option<Ac
         let shown = bar_shown(ui, message);
         // The "more" button is always laid out, so Tab and a screen reader reach it, but painted only while the
         // message is hovered, something in its bar has the keyboard, or its menu is open.
-        let menu_open = ui.data(|d| d.get_temp::<bool>(more_id(message).with("open")).unwrap_or(false));
+        let menu_open = any_menu_open(ui.ctx(), message);
         let more = ui
             .scope(|ui| {
                 if !shown && !menu_open {
@@ -243,6 +247,14 @@ fn head(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out) -> Option<Ac
         act
     })
     .inner
+}
+
+/// Whether the message's menu or one of its reactions' menus is open (as of the last pass that drew them).
+fn any_menu_open(ctx: &egui::Context, message: &Message) -> bool {
+    ctx.data(|d| {
+        d.get_temp::<bool>(more_id(message).with("open")).unwrap_or(false)
+            || d.get_temp::<bool>(more_id(message).with("reaction-menu-open")).unwrap_or(false)
+    })
 }
 
 /// The hover bar's state from the pass before: where it was, and whether something in it had the keyboard.
@@ -389,7 +401,7 @@ pub fn keys(ui: &mut Ui, messages: &[Message], cx: &Cx<'_>, out: &mut Out) -> Op
             .position(|m| ctx.data(|d| d.get_temp::<egui::Response>(more_id(m).with("area"))).is_some_and(|area| area.contains_pointer()))?,
     };
     let message = &messages[target];
-    let menu_open = ctx.data(|d| d.get_temp::<bool>(more_id(message).with("open")).unwrap_or(false));
+    let menu_open = any_menu_open(&ctx, message);
     if message.body == MessageBody::Deleted || menu_open {
         return None;
     }
@@ -620,14 +632,41 @@ fn quote_view(ui: &mut Ui, quote: &Quote, reply: &MessageId, presentation: Emoji
 }
 
 /// The reactions under a message: one chip per emoji with its count, in the accent when the user is among them.
-fn reactions(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out) {
+/// The reactions under a message: a click on one adds yours or takes it away; a right-click opens its menu (Jonas,
+/// 2026-12-06): the same, or another reaction from the picker.
+fn reactions(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out) -> Option<Act> {
+    use craft_ui::contract::Trigger;
+    let mut act = None;
+    // Whether a reaction's menu is open, for the hover bar (it hides) and the keys (they wait), as with the message's.
+    let open_id = more_id(message).with("reaction-menu-open");
+    ui.data_mut(|d| d.insert_temp(open_id, false));
     ui.horizontal_wrapped(|ui| {
         for reaction in &message.reactions {
-            if chip(ui, reaction, message.can.react, cx.emoji).clicked() {
+            let shown = chip(ui, reaction, message.can.react, cx.emoji);
+            if shown.clicked() {
                 out.push(Command::React { chat: cx.chat.clone(), message: message.id.clone(), key: reaction.key.clone() });
             }
+            if !message.can.react {
+                continue;
+            }
+            let emoji = shown_key(&reaction.key);
+            Menu::new(fmt(tl!("Reaction {emoji}"), &[("emoji", &emoji)])).opened_by(&shown, Trigger::Context).show(ui, |ui, _| {
+                ui.data_mut(|d| d.insert_temp(open_id, true));
+                let toggle = if reaction.mine {
+                    fmt(tl!("Remove your {emoji} reaction"), &[("emoji", &emoji)])
+                } else {
+                    fmt(tl!("React with {emoji} too"), &[("emoji", &emoji)])
+                };
+                if MenuItem::new(toggle).show(ui).ran {
+                    out.push(Command::React { chat: cx.chat.clone(), message: message.id.clone(), key: reaction.key.clone() });
+                }
+                if MenuItem::new(tl!("Another reaction…")).shortcut("+").show(ui).ran {
+                    act = Some(Act::ChooseReaction(message.id.clone()));
+                }
+            });
         }
     });
+    act
 }
 
 fn chip(ui: &mut Ui, reaction: &Reaction, enabled: bool, presentation: EmojiPresentation) -> egui::Response {
@@ -648,7 +687,7 @@ fn chip(ui: &mut Ui, reaction: &Reaction, enabled: bool, presentation: EmojiPres
         info.selected = Some(reaction.mine);
         info
     });
-    response.on_hover_text(names)
+    response.on_hover_text(fmt(tl!("{names} reacted with {emoji}"), &[("names", &names), ("emoji", &shown)]))
 }
 
 fn body(ui: &mut Ui, body: &MessageBody, presentation: EmojiPresentation) -> egui::Response {
