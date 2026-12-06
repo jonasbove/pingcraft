@@ -945,6 +945,19 @@ Decided here the conservative way, each easy to change:
 - **Shortcuts:** only Settings has one (⌘, / Ctrl+,). The tabs, Refresh and the rest have none until the design
   gives them keys.
 
+## 0.3.0 (maintainer, 2026-12-06, from the 0.2.0 preview)
+
+1. **Images.** Shown in the message (loaded automatically over authenticated media, decrypted in encrypted chats,
+   at most a few hundred pixels tall); a click opens it full size with Save and Copy. Today every image is
+   "An image" (`MessageBody::Unsupported`).
+2. **Profiles.** Clicking a person's picture or name opens their profile: name, picture and network; their username
+   or phone number on the network where the bridge shares it; the chats you share; Message them (opens or starts a
+   direct chat).
+3. **Per-network menus.** What a chat offers comes from its bridge's room features (mautrix bridgev2 publishes what
+   each bridged room supports: edits, deletes, reactions, replies and more), not from Matrix's general rules. An
+   action the network can't do is left out of the message menu, the hover bar and the keys for that chat; the
+   layout and the keys stay the same otherwise.
+
 ## Later, not yet planned
 
 - **PingCraft in the Craft launcher** (maintainer, 2026-12-06): only once PingCraft is much more mature, not at
