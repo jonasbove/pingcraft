@@ -35,6 +35,24 @@ pub mod icon {
     /// A muted chat. Stand-in: the catalogue has no "notifications off" (bell with a slash); `track_mute` is a muted
     /// speaker.
     pub const MUTED: &str = "track_mute";
+    /// Reply to a message. PingCraft's own until craft-libs ships it (`framework::ICONS`).
+    pub const REPLY: &str = "reply";
+    /// Forward a message. PingCraft's own until craft-libs ships it.
+    pub const FORWARD: &str = "forward";
+    /// Add a reaction from the emoji picker. PingCraft's own until craft-libs ships it.
+    pub const ADD_REACTION: &str = "add_reaction";
+    /// Edit your own message.
+    pub const EDIT: &str = "pencil";
+    /// Pin a message in the chat, or unpin it.
+    pub const PIN: &str = "pin";
+    /// Copy a message's text.
+    pub const COPY: &str = "copy";
+    /// Start selecting messages.
+    pub const SELECT: &str = "check";
+    /// A message's details.
+    pub const DETAILS: &str = "info";
+    /// Delete a message.
+    pub const DELETE: &str = "trash";
 }
 
 /// A craft-ui icon button showing `icon` (one of [`icon`]), named `label` for screen readers and in its tooltip.

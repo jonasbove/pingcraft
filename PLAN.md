@@ -406,11 +406,14 @@ Starts when mautrix-discord releases its bridgev2 rewrite (ADR 0008).
 
 Frames: page "Messages · Draft" in `design/pingcraft.figcraft` (draft for review, `design/README.md`), redrawn on
 2026-11-25 to match what is built, including the differences listed next; the ACCOUNTS screens have frames as built
-on page "M3 · Accounts". The message
-menu is egui's own popup: craft-libs `menu` is the window's menu bar, not a context menu. Its keyboard shortcuts
-(through `craft-keymap`) are still to come. Differs from the draft frames, for the maintainer's review: there is no
-bar on hover (the "…" button is always there, so a keyboard and a screen reader reach it), and the quick reactions
-are in the menu; menu items have no icons or keys yet; the pinned bar steps through the pins with a "next" button
+on page "M3 · Accounts". The message menu is craft-ui's `Menu`. Since 2026-12-06 (maintainer: "use hover and
+right-clicking a lot more"; built without a new frame, the design is to be redrawn): a bar on hover at the message's
+top-right corner holds the quick reactions, more reactions, reply and forward; holding Shift swaps the reactions for
+every menu action, each with its key, and a Shift-click on delete deletes without asking; the "…" button shows only
+on hover or keyboard focus but is always there for Tab and screen readers; the menu has the quick reactions in one
+line (craft-ui's `MenuIconRow`) and each row shows its key (R reply, C copy, F forward, P pin, S select, I details,
+E edit, D delete, + more reactions). Reply, forward and add-reaction icons are PingCraft's copies of Lucide's until
+storytold/craft-libs#6014 lands. Other differences from the draft frames: the pinned bar steps through the pins with a "next" button
 instead of ALL PINNED; the forward sheet picks one chat with radio buttons; the typing line sits over the composer
 instead of under the last message.
 
