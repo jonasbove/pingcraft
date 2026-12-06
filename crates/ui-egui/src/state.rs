@@ -440,6 +440,8 @@ pub struct State {
     pub actions: Vec<crate::commands::SettingAction>,
     /// The inbox's search field takes the focus next frame.
     pub focus_search: bool,
+    /// The Keyboard shortcuts sheet is open.
+    pub shortcuts: bool,
     /// The Craft suite's theme choice, as last read (craft-theme-store); its unset fields are PingCraft's defaults.
     pub suite: craft_theme::SuiteChoice,
     /// Changes to the look asked for this frame, applied by the app.

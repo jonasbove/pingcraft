@@ -15,6 +15,7 @@ mod message;
 mod notify;
 mod picker;
 mod settings;
+mod shortcuts;
 mod state;
 mod theme;
 mod theme_import;
@@ -295,6 +296,7 @@ impl PingCraftApp {
                     out.push(Command::MarkRead(open.id.clone()));
                 }
             }
+            AppCommand::KeyboardShortcuts => state.shortcuts = true,
         }
     }
 
@@ -441,6 +443,7 @@ impl PingCraftApp {
                     view::recovery_key(&ctx, &mut self.state, &mut out);
                     view::enter_recovery_key(&ctx, &mut self.state, &mut out);
                     view::verification(&ctx, &self.state, &mut out);
+                    shortcuts::sheet(&ctx, &mut self.state);
                 }
             }
         });

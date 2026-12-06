@@ -184,3 +184,20 @@ fn the_filter_does_not_overlap_and_counts_stay_in_their_rows() {
     }
     assert!(counts >= 2, "the unread counts were found");
 }
+
+/// Ctrl+/ (⌘/) opens the Keyboard shortcuts sheet: the window's shortcuts from the catalog and the keys of a message,
+/// a chat row and the composer. Close closes it.
+#[test]
+fn ctrl_slash_lists_every_shortcut() {
+    let fake = Fake::default();
+    let mut h = signed_in(&fake);
+    press(&mut h, Modifiers::COMMAND, Key::Slash);
+    h.get_by_role_and_label(Role::Dialog, "Keyboard shortcuts");
+    h.get_by_label("Settings…");
+    h.get_by_label(if cfg!(target_os = "macos") { "⌘," } else { "Ctrl+," });
+    h.get_by_label("Reply to the last message");
+    h.get_by_label("Mute until you turn it back on, or unmute");
+    super::click_in_footer(&mut h, "Close");
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Dialog, "Keyboard shortcuts").is_none());
+}
