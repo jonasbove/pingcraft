@@ -59,6 +59,11 @@ fn screenshots_of_the_main_screens() {
             h.run();
             let tag = format!("{mode}-{width}");
             save(&mut h, &dir, &format!("inbox-{tag}"));
+            h.get_by_label_contains("Work, on Signal").click_secondary();
+            h.run();
+            save(&mut h, &dir, &format!("row-menu-{tag}"));
+            h.key_press(egui::Key::Escape);
+            h.run();
             h.get_by_label_contains("Book club, on Telegram").click();
             h.run();
             fake.tell([Event::Messages {
