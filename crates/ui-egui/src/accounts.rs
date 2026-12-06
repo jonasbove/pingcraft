@@ -287,7 +287,15 @@ fn your_accounts(ui: &mut Ui, state: &mut State) {
         return;
     }
     for account in accounts {
-        egui::Frame::new().corner_radius(t.radius_surface).stroke(t.hairline()).inner_margin(Margin::symmetric(20, 14)).show(ui, |ui| {
+        // A right-click (or the Menu key) on the row opens its menu (Jonas, 2026-12-06): the row's place in the last
+        // frame, claimed before its contents so the Remove button stays on top of it.
+        let row_id = ui.scope_id().with(("account-row", &account.network.id(), &account.id));
+        let last: Option<egui::Rect> = ui.data(|d| d.get_temp(row_id));
+        if let Some(rect) = last {
+            let row = ui.interact(rect, row_id.with("sense"), egui::Sense::click());
+            account_menu(ui, state, &account, &row);
+        }
+        let frame = egui::Frame::new().corner_radius(t.radius_surface).stroke(t.hairline()).inner_margin(Margin::symmetric(20, 14)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 // Room between the tag, the account's name (often a phone number) and its state.
@@ -311,7 +319,25 @@ fn your_accounts(ui: &mut Ui, state: &mut State) {
                 });
             });
         });
+        ui.data_mut(|d| d.insert_temp(row_id, frame.response.rect));
     }
+}
+
+/// An account row's menu, craft-ui's `Menu`: connect it again when it is logged out or not working, or remove it
+/// (which asks first, as the row's Remove button does).
+fn account_menu(ui: &mut Ui, state: &mut State, account: &Account, row: &egui::Response) {
+    use craft_ui::contract::{ShowContainer as _, Trigger};
+    use craft_ui::menu::{Menu, MenuItem};
+    let busy = state.accounts.connect.is_some() || state.accounts.removing.is_some();
+    let broken = matches!(account.state, AccountState::LoggedOut | AccountState::Error(_));
+    Menu::new(fmt(tl!("Account actions: {account}"), &[("account", &account.name)])).opened_by(row, Trigger::Context).show(ui, |ui, _| {
+        if broken && offered(&account.network) && !busy && MenuItem::new(tl!("Reconnect")).show(ui).ran {
+            state.accounts.connect = Some(Connect::Risk { network: account.network.clone(), understood: false });
+        }
+        if !busy && MenuItem::new(tl!("Remove…")).show(ui).ran {
+            state.accounts.removing = Some(account.clone());
+        }
+    });
 }
 
 /// Asks before an account is removed: the bridge logs it out of its network.

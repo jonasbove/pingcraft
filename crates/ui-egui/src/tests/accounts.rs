@@ -301,6 +301,21 @@ fn a_logged_out_account_offers_to_reconnect() {
     h.get_by_label("Reconnect Signal");
 }
 
+/// A right-click on an account row opens its menu: a logged-out account can be connected again, or removed.
+#[test]
+fn an_account_row_has_a_menu() {
+    let fake = Fake::default();
+    let account =
+        Account { id: AccountId("u1".into()), network: Network::from_id("signal"), name: "+45 12 34 56 78".into(), state: AccountState::LoggedOut };
+    let mut h = on_accounts(&fake, vec![account]);
+    h.get_by_label("+45 12 34 56 78").click_secondary();
+    h.run();
+    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Remove…");
+    h.get_by_role_and_label(egui::accesskit::Role::MenuItem, "Reconnect").click();
+    h.run();
+    assert!(h.state().state.accounts.connect.is_some(), "Reconnect starts connecting Signal again");
+}
+
 #[test]
 fn every_card_has_its_account_line_and_button_at_the_same_height() {
     let fake = Fake::default();
