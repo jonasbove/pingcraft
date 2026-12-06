@@ -25,6 +25,19 @@ const FAMILY: &str = "emoji";
 /// The colour face's name at the head of [`family`].
 const COLOR_FACE: &str = "emoji-color-first";
 
+/// An emoji drawn as an icon, for craft-ui's icon buttons and a menu's icon row: the text in [`family`], so it takes
+/// the colour face, centred and as tall as the icon's square.
+#[derive(Clone, Debug, PartialEq, Eq, craft_ui::contract::MemoProps)]
+pub struct EmojiGlyph(pub String);
+
+impl craft_ui::primitives::Glyph for EmojiGlyph {
+    fn paint(&self, painter: &egui::Painter, _: &craft_ui::style::UiTokens, rect: egui::Rect, color: Color32, _: bool) {
+        let side = rect.width().min(rect.height());
+        let galley = painter.layout_no_wrap(self.0.clone(), FontId::new(side, family()), color);
+        painter.galley(rect.center() - galley.size() / 2.0, galley, color);
+    }
+}
+
 /// The scripts of the interface languages, for the font stack.
 static SCRIPTS: I18nScripts = I18nScripts;
 

@@ -252,7 +252,15 @@ fn screenshots_of_the_message_menu_and_details() {
         m.can = super::messages::THEIRS;
         fake.tell([Event::Messages { chat: ChatId("!book".into()), messages: vec![m] }]);
         h.run();
-        h.get_by_label("Message actions: Lars, Party at mine 🎉👍🏽🇩🇰 bring snacks 🍕").click();
+        h.get_by_label("Party at mine 🎉👍🏽🇩🇰 bring snacks 🍕").hover();
+        h.run();
+        save(&mut h, &dir, &format!("hover-{tag}"));
+        h.event(egui::Event::ModifiersChanged(egui::Modifiers::SHIFT));
+        h.run();
+        save(&mut h, &dir, &format!("hover-shift-{tag}"));
+        h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+        h.run();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Message actions: Lars, Party at mine 🎉👍🏽🇩🇰 bring snacks 🍕").click();
         h.run();
         save(&mut h, &dir, &format!("menu-{tag}"));
         h.get_by_label("Details").click();

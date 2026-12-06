@@ -11,6 +11,12 @@ Every asset in this repository, where it came from and under what terms (house r
 The app embeds `pingcraft-logo-128.png` (drawn in the window) and `pingcraft-logo-256.png` (the window icon),
 and the packages in `packaging/` carry the PNGs, `pingcraft.ico` and `pingcraft.icns` as the app icon.
 
+## Icons
+
+| Files | Source | Licence |
+|---|---|---|
+| `crates/ui-egui/icons/reply.svg`, `forward.svg`, `smile-plus.svg` | [Lucide](https://lucide.dev) `lucide-static` 1.63.0, unchanged: the reply, forward and add-reaction icons proposed to craft-libs in storytold/craft-libs#6014 (its default Lucide set). PingCraft registers them under the same names (`reply`, `forward`, `add_reaction`) until craft-libs ships them, then drops them. | ISC |
+
 ## Design
 
 | Files | Source | Licence |

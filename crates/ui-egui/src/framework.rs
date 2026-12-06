@@ -52,7 +52,21 @@ fn default_input() -> FrameInput {
     input(ModeChoice::System, ThemeSource::BuiltIn(ThemeId::suite_default()), CommandInput::new())
 }
 
+/// The icons PingCraft needs that craft-libs' catalogue doesn't have yet: reply, forward and add reaction, Lucide's
+/// files (the catalogue's default set), under the names proposed in storytold/craft-libs#6014. Once craft-libs ships
+/// them, the catalogue's own win (a clashing name is refused with a log line) and these can go.
+static ICONS: craft_ui::primitives::AppIcons = craft_ui::primitives::AppIcons::new(
+    "pingcraft",
+    Some(2.0),
+    &[
+        ("reply", include_bytes!("../icons/reply.svg")),
+        ("forward", include_bytes!("../icons/forward.svg")),
+        ("add_reaction", include_bytes!("../icons/smile-plus.svg")),
+    ],
+);
+
 fn install_with(ctx: &Context, spec: InstallSpec) -> Result<(), craft_ui::InstallError> {
+    craft_ui::primitives::register_app_icons(&ICONS);
     match craft_ui::install(ctx, spec) {
         Ok(()) | Err(craft_ui::InstallError::AlreadyInstalled) => {}
         Err(error) => return Err(error),

@@ -359,6 +359,77 @@ fn right_clicking_a_message_opens_its_menu() {
     h.get_by_label("Replying to Lars Holm");
 }
 
+/// Hovering a message shows its bar: the quick reactions, more reactions, reply and forward. The message's "more"
+/// button is there before hovering too, for Tab and screen readers.
+#[test]
+fn hovering_a_message_shows_its_bar() {
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    h.get_by_role_and_label(Role::Button, "Message actions: Lars Holm, Next meeting on Thursday?");
+    assert!(h.query_by_role_and_label(Role::Button, "Reply").is_none(), "no bar before hovering");
+    // The message's own text (the reply further down quotes it too).
+    h.get_all_by_label("Next meeting on Thursday?").next().unwrap().hover();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Forward");
+    h.get_by_role_and_label(Role::Button, "More reactions…");
+    // The user already reacted with 👍, so that quick reaction takes it away.
+    h.get_by_role_and_label(Role::Button, "Remove your 👍 reaction");
+    h.get_by_role_and_label(Role::Button, "React with 😂");
+    assert!(h.query_by_role_and_label(Role::Button, "Details").is_none(), "Details shows only with Shift");
+    h.get_by_role_and_label(Role::Button, "Reply").click();
+    h.run();
+    h.get_by_label("Replying to Lars Holm");
+}
+
+/// Holding Shift over a message shows every action with its key, as in Discord, and a Shift-click on delete deletes
+/// without asking.
+#[test]
+fn holding_shift_shows_every_action_and_deletes_without_asking() {
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    h.get_by_label("Thursday works.").hover();
+    h.run();
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::SHIFT));
+    h.run();
+    for name in ["Edit", "Pin in this chat", "Copy text", "Select", "Details", "Delete without asking"] {
+        h.get_by_role_and_label(Role::Button, name);
+    }
+    h.get_by_label("Del");
+    fake.take();
+    h.get_by_role_and_label(Role::Button, "Delete without asking").click_modifiers(egui::Modifiers::SHIFT);
+    h.run();
+    let sent = fake.take();
+    assert!(matches!(&sent[..], [Command::Delete { message, .. }] if message.0 == "2"), "{sent:?}");
+    assert!(h.query_by_role_and_label(Role::Dialog, "Delete this message?").is_none(), "no confirmation");
+}
+
+/// The message's menu has the quick reactions side by side in one line, not a row each.
+#[test]
+fn the_menu_has_the_quick_reactions_in_one_line() {
+    let fake = Fake::default();
+    let mut h = book_club(&fake);
+    actions(&mut h, "Lars Holm", "Next meeting on Thursday?");
+    h.get_by_label("Quick reactions");
+    let rows = h.query_all_by(|n| n.role() == Role::MenuItem && n.label().is_some_and(|l| l.starts_with("React with"))).count();
+    assert_eq!(rows, 0, "the reactions are not rows");
+    menu_row(&h, "More reactions…");
+    fake.take();
+    h.get_by_label("React with 😂").click();
+    h.run();
+    let sent = fake.take();
+    assert!(sent.iter().any(|c| matches!(c, Command::React { key, .. } if key == "😂")), "{sent:?}");
+}
+
+/// The open menu's row named `label`. A hovered or focused message's bar has buttons with some of the same names, so
+/// the menu's rows are found by their role.
+fn menu_row<'a>(h: &'a Harness<'static, PingCraftApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    h.get_by(|node| node.role() == egui::accesskit::Role::MenuItem && node.label().as_deref() == Some(label))
+}
+
+fn has_menu_row(h: &Harness<'static, PingCraftApp>, label: &str) -> bool {
+    h.query_by(|node| node.role() == egui::accesskit::Role::MenuItem && node.label().as_deref() == Some(label)).is_some()
+}
+
 /// The message's menu works by keyboard: Enter on its button opens it, the arrows move among its rows, Enter runs one,
 /// and Escape closes it.
 #[test]
@@ -366,15 +437,15 @@ fn the_message_menu_works_by_keyboard() {
     let fake = Fake::default();
     let mut h = book_club(&fake);
     let label = "Message actions: Lars Holm, Next meeting on Thursday?";
-    h.get_by_label(label).focus();
+    h.get_by_role_and_label(Role::Button, label).focus();
     h.run();
     h.key_press(egui::Key::Enter);
     h.run();
-    h.get_by_label("Reply");
+    menu_row(&h, "Reply");
     h.key_press(egui::Key::Escape);
     h.run();
-    assert!(h.query_by_label("Reply").is_none(), "Escape closes the menu");
-    h.get_by_label(label).focus();
+    assert!(!has_menu_row(&h, "Reply"), "Escape closes the menu");
+    h.get_by_role_and_label(Role::Button, label).focus();
     h.run();
     h.key_press(egui::Key::Enter);
     h.run();
@@ -384,7 +455,7 @@ fn the_message_menu_works_by_keyboard() {
     }
     h.key_press(egui::Key::Enter);
     h.run();
-    assert!(h.query_by_label("Reply").is_none(), "a row ran and closed the menu");
+    assert!(!has_menu_row(&h, "Reply"), "a row ran and closed the menu");
 }
 
 /// With a message's menu open, a row's letter runs it: R starts a reply. Typed in the composer, the same letter is
@@ -397,7 +468,7 @@ fn a_letter_runs_a_row_of_the_open_menu() {
     h.run();
     h.key_press(egui::Key::Enter);
     h.run();
-    h.get_by_label("Reply");
+    menu_row(&h, "Reply");
     // As a keyboard types it: the press with its text in one frame, the release in the next.
     let key =
         |pressed| egui::Event::Key { key: egui::Key::R, physical_key: Some(egui::Key::R), pressed, repeat: false, modifiers: egui::Modifiers::NONE };
@@ -406,7 +477,7 @@ fn a_letter_runs_a_row_of_the_open_menu() {
     h.step();
     h.event(key(false));
     h.run();
-    assert!(h.query_by_label("Reply").is_none(), "the menu closed");
+    assert!(!has_menu_row(&h, "Reply"), "the menu closed");
     h.get_by_label_contains("Replying to Lars Holm");
     super::type_into(&mut h, "Message Book club", "r");
     assert!(h.query_by_label_contains("Replying to Lars Holm").is_some(), "typing r is text, not a menu key");

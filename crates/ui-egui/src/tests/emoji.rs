@@ -191,7 +191,8 @@ fn an_emoji_used_is_kept_with_the_account() {
     let mut h = super::messages::book_club(&fake);
     h.get_by_label("Message actions: Lars Holm, Next meeting on Thursday?").click();
     h.run();
-    h.get_by_label("React with 👍").click();
+    // The user already reacted with 👍 there, so the quick reaction takes it away; it still counts as a use.
+    h.get_by_label("Remove your 👍 reaction").click();
     h.run();
     assert!(told_used(&fake.take(), "👍"), "a quick reaction");
     super::type_into(&mut h, "Message Book club", "hi :smi");

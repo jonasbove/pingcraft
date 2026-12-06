@@ -11,9 +11,9 @@ use crate::theme::Tokens;
 use crate::tl;
 use crate::view::{Out, preview_text, unsupported};
 use crate::widgets::{Kind, avatar, button, note};
-use craft_ui::contract::{Show as _, ShowContainer as _, Trigger};
+use craft_ui::contract::{Props as _, Show as _, ShowContainer as _, Trigger};
 use craft_ui::display::Divider;
-use craft_ui::menu::{Menu, MenuItem};
+use craft_ui::menu::{Menu, MenuIcon, MenuIconRow, MenuItem};
 
 /// The quick reactions in a message's menu. Sent as written, with the variation selector the networks expect.
 pub const QUICK_REACTIONS: [&str; 6] = ["👍", "❤\u{fe0f}", "😂", "😮", "😢", "🙏"];
@@ -178,7 +178,9 @@ fn own(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out, act: &mut Opt
 
 /// The head, the quote, the body and the reactions.
 fn contents(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out, act: &mut Option<Act>) {
-    head(ui, message, cx);
+    if let Some(a) = head(ui, message, cx, out) {
+        *act = Some(a);
+    }
     if let Some(quote) = &message.reply_to
         && let Some(a) = quote_view(ui, quote, &message.id, cx.emoji)
     {
@@ -196,7 +198,7 @@ fn contents(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out, act: &mu
     }
 }
 
-fn head(ui: &mut Ui, message: &Message, cx: &Cx<'_>) {
+fn head(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out) -> Option<Act> {
     let t = Tokens::get(ui.ctx());
     ui.horizontal(|ui| {
         ui.label(emoji::text(&who(message), t.body, t.ink_strong, cx.emoji));
@@ -213,11 +215,157 @@ fn head(ui: &mut Ui, message: &Message, cx: &Cx<'_>) {
             };
             ui.label(RichText::new(state).size(t.caption).color(color));
         }
-        if message.body != MessageBody::Deleted {
-            let more = crate::widgets::menu_button(ui, crate::widgets::icon::MORE, &actions_label(message));
-            ui.data_mut(|d| d.insert_temp(more_id(message), more.response));
+        if message.body == MessageBody::Deleted {
+            return None;
         }
-    });
+        let shown = bar_shown(ui, message);
+        // The "more" button is always laid out, so Tab and a screen reader reach it, but painted only while the
+        // message is hovered, something in its bar has the keyboard, or its menu is open.
+        let menu_open = ui.data(|d| d.get_temp::<bool>(more_id(message).with("open")).unwrap_or(false));
+        let more = ui
+            .scope(|ui| {
+                if !shown && !menu_open {
+                    ui.set_opacity(0.0);
+                }
+                crate::widgets::menu_button(ui, crate::widgets::icon::MORE, &actions_label(message))
+            })
+            .inner;
+        let more_focused = more.response.has_focus();
+        let anchor = more.response.rect;
+        ui.data_mut(|d| d.insert_temp(more_id(message), more.response));
+        // The bar floats at the message's top-right corner, as in Discord: its right edge on the chat column's and its
+        // bottom just above the message's first line, so it never covers the name, the time or the "more" button (your
+        // own messages have theirs near the right edge).
+        let column = ui.max_rect().x_range();
+        let corner = egui::pos2(column.max, anchor.top());
+        let (act, bar) = if shown && !menu_open { hover_bar(ui.ctx(), message, cx, out, corner, column) } else { (None, BarState::default()) };
+        ui.data_mut(|d| d.insert_temp(more_id(message).with("bar"), BarState { focused: bar.focused || more_focused, ..bar }));
+        act
+    })
+    .inner
+}
+
+/// The hover bar's state from the pass before: where it was, and whether something in it had the keyboard.
+#[derive(Clone, Copy, Default)]
+struct BarState {
+    rect: Option<Rect>,
+    focused: bool,
+}
+
+/// Whether the message's hover bar shows: the pointer is on the message or on the bar itself (so moving onto the bar
+/// keeps it), or the keyboard is on the bar or the "more" button.
+fn bar_shown(ui: &Ui, message: &Message) -> bool {
+    let last: BarState = ui.data(|d| d.get_temp(more_id(message).with("bar")).unwrap_or_default());
+    let on_message = ui.data(|d| d.get_temp::<egui::Response>(more_id(message).with("area"))).is_some_and(|area| area.contains_pointer());
+    let on_bar = last.rect.is_some_and(|rect| ui.ctx().pointer_hover_pos().is_some_and(|p| rect.expand(2.0).contains(p)));
+    on_message || on_bar || last.focused
+}
+
+/// The bar over a hovered message, at `corner` (its top-right) and kept inside the chat `column`: the quick reactions,
+/// more reactions, reply and forward. With Shift held, as in Discord, every action of the menu, each with its key, in
+/// place of the quick reactions (so it fits a narrow window); a Shift-click on delete deletes without asking.
+fn hover_bar(
+    ctx: &egui::Context,
+    message: &Message,
+    cx: &Cx<'_>,
+    out: &mut Out,
+    corner: egui::Pos2,
+    column: egui::Rangef,
+) -> (Option<Act>, BarState) {
+    use crate::widgets::icon;
+    let t = Tokens::get(ctx);
+    let shift = ctx.input(|i| i.modifiers.shift);
+    let text = match &message.body {
+        MessageBody::Text(text) => Some(text.clone()),
+        _ => None,
+    };
+    let pinned = cx.pinned.contains(&message.id);
+    let mut act = None;
+    let mut focused = false;
+    let area = egui::Area::new(more_id(message).with("bar-area"))
+        .order(egui::Order::Foreground)
+        .pivot(egui::Align2::RIGHT_BOTTOM)
+        .fixed_pos(corner - egui::vec2(0.0, 2.0))
+        .constrain_to(Rect::from_x_y_ranges(column, ctx.content_rect().y_range()))
+        .show(ctx, |ui| {
+            egui::Frame::new().fill(t.raised).stroke(t.hairline()).corner_radius(t.radius_control).inner_margin(Margin::symmetric(4, 2)).show(
+                ui,
+                |ui| {
+                    ui.horizontal(|ui| {
+                        // An icon button named `label`, with its key shown beside it while Shift is held.
+                        let mut button = |ui: &mut Ui, spec: craft_ui::primitives::IconSpec<'_>, label: &str, key: &str| {
+                            let shown = craft_ui::buttons::IconButton::new(spec).label(label.to_owned()).show(ui);
+                            if shift && !key.is_empty() {
+                                ui.label(RichText::new(key).size(t.caption).color(t.muted));
+                            }
+                            focused |= shown.response.has_focus();
+                            shown.response.clicked()
+                        };
+                        let svg = |name: &'static str| craft_ui::primitives::IconSpec::from(craft_behavior::IconId::new(name));
+                        if message.can.react {
+                            let keys = if shift { Vec::new() } else { crate::picker::quick_reactions(ui.ctx()) };
+                            let glyphs: Vec<emoji::EmojiGlyph> = keys.iter().map(|k| emoji::EmojiGlyph(drawn_key(k))).collect();
+                            for (key, glyph) in keys.iter().zip(&glyphs) {
+                                if button(ui, craft_ui::primitives::IconSpec::glyph(glyph), &reaction_label(message, key), "") {
+                                    crate::picker::remember(ui.ctx(), key);
+                                    out.push(Command::React { chat: cx.chat.clone(), message: message.id.clone(), key: key.clone() });
+                                }
+                            }
+                            if button(ui, svg(icon::ADD_REACTION), tl!("More reactions…"), "+") {
+                                act = Some(Act::ChooseReaction(message.id.clone()));
+                            }
+                        }
+                        if message.can.reply && button(ui, svg(icon::REPLY), tl!("Reply"), "R") {
+                            act = Some(Act::Reply(message.id.clone()));
+                        }
+                        if text.is_some() && message.state == SendState::Sent && button(ui, svg(icon::FORWARD), tl!("Forward"), "F") {
+                            act = Some(Act::Forward(message.id.clone()));
+                        }
+                        if !shift {
+                            return;
+                        }
+                        if message.can.edit && text.is_some() && button(ui, svg(icon::EDIT), tl!("Edit"), "E") {
+                            act = Some(Act::Edit(message.id.clone()));
+                        }
+                        if (pinned || message.can.react)
+                            && button(ui, svg(icon::PIN), if pinned { tl!("Unpin") } else { tl!("Pin in this chat") }, "P")
+                        {
+                            out.push(Command::PinMessage { chat: cx.chat.clone(), message: message.id.clone(), pin: !pinned });
+                        }
+                        if let Some(text) = &text
+                            && button(ui, svg(icon::COPY), tl!("Copy text"), "C")
+                        {
+                            ui.ctx().copy_text(text.clone());
+                        }
+                        if button(ui, svg(icon::SELECT), tl!("Select"), "S") {
+                            act = Some(Act::Select(message.id.clone()));
+                        }
+                        if button(ui, svg(icon::DETAILS), tl!("Details"), "I") {
+                            act = Some(Act::Details(message.id.clone()));
+                        }
+                        if message.can.delete && button(ui, svg(icon::DELETE), tl!("Delete without asking"), "Del") {
+                            // Shift is held for this button to show, and a click with Shift skips the confirmation,
+                            // as in Discord. Checked again at the click, in case Shift was let go.
+                            if ui.input(|i| i.modifiers.shift) {
+                                out.push(Command::Delete { chat: cx.chat.clone(), message: message.id.clone() });
+                            } else {
+                                act = Some(Act::Delete(message.id.clone()));
+                            }
+                        }
+                    });
+                },
+            );
+        });
+    (act, BarState { rect: Some(area.response.rect), focused })
+}
+
+/// The accessible name of a quick reaction: whether it adds the user's reaction or takes it away.
+fn reaction_label(message: &Message, key: &str) -> String {
+    if message.my_reaction(key) {
+        fmt(tl!("Remove your {emoji} reaction"), &[("emoji", &shown_key(key))])
+    } else {
+        fmt(tl!("React with {emoji}"), &[("emoji", &shown_key(key))])
+    }
 }
 
 /// The accessible name of a message's menu and of the button that opens it.
@@ -235,9 +383,10 @@ fn more_button(ui: &Ui, message: &Message) -> Option<egui::Response> {
 }
 
 /// The message's menu, craft-ui's `Menu`: it opens from the "more" button (click), or a right-click on the message or
-/// its text. Quick reactions (recently used first) and the picker, then what the user may do with it. Each row's `&`
-/// marks the letter craft-ui's open menu runs it from, shown as its shortcut: R reply, E more reactions, C copy
-/// text, F forward, P pin, S select, I details, T edit, D delete.
+/// its text. The quick reactions (recently used first) in one line, the picker, then what the user may do with it.
+/// Each row's `&` marks the letter craft-ui's open menu runs it from, shown as its shortcut, the same keys a hovered
+/// or focused message takes: R reply, C copy text, F forward, P pin, S select, I details, E edit, D delete; "+" is
+/// shown for more reactions.
 fn menu(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out, more: &egui::Response, text_response: &egui::Response) -> Option<Act> {
     let mut act = None;
     let text = match &message.body {
@@ -250,19 +399,27 @@ fn menu(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out, more: &egui:
     if let Some(area) = &area {
         menu = menu.opened_by(area, Trigger::Context);
     }
+    // Whether the menu is open, for the hover bar: it hides while the menu shows, and the "more" button stays.
+    ui.data_mut(|d| d.insert_temp(more_id(message).with("open"), false));
     menu.show(ui, |ui, _| {
+        ui.data_mut(|d| d.insert_temp(more_id(message).with("open"), true));
         if message.can.react {
-            // Quick reactions are rows too, so the menu works by keyboard (egui buttons in its body kept the focus
-            // out of it); craft-ui's text draws their emoji through the font stack's colour emoji face.
-            for key in crate::picker::quick_reactions(ui.ctx()) {
-                let key = key.as_str();
-                let label = fmt(tl!("React with {emoji}"), &[("emoji", &shown_key(key))]);
-                if MenuItem::new(label).check(message.my_reaction(key)).show(ui).ran {
-                    crate::picker::remember(ui.ctx(), key);
-                    out.push(Command::React { chat: cx.chat.clone(), message: message.id.clone(), key: key.to_owned() });
-                }
+            // The quick reactions in one line, one stop for the keyboard (Left and Right move along it), each emoji
+            // drawn by PingCraft's colour emoji face. Its name says whether it adds or takes away your reaction.
+            let keys = crate::picker::quick_reactions(ui.ctx());
+            let glyphs: Vec<emoji::EmojiGlyph> = keys.iter().map(|k| emoji::EmojiGlyph(drawn_key(k))).collect();
+            let icons: Vec<MenuIcon<'_>> = keys
+                .iter()
+                .zip(&glyphs)
+                .map(|(key, glyph)| MenuIcon::new(craft_ui::primitives::IconSpec::glyph(glyph), reaction_label(message, key)))
+                .collect();
+            if let Some(at) = MenuIconRow::new(tl!("Quick reactions"), &icons).show(ui).picked
+                && let Some(key) = keys.get(at)
+            {
+                crate::picker::remember(ui.ctx(), key);
+                out.push(Command::React { chat: cx.chat.clone(), message: message.id.clone(), key: key.clone() });
             }
-            if row(ui, tl!("Mor&e reactions…"), true) {
+            if MenuItem::new(tl!("More reactions…")).shortcut("+").show(ui).ran {
                 act = Some(Act::ChooseReaction(message.id.clone()));
             }
             Divider::horizontal().show(ui);
@@ -287,7 +444,7 @@ fn menu(ui: &mut Ui, message: &Message, cx: &Cx<'_>, out: &mut Out, more: &egui:
         if row(ui, tl!("Deta&ils"), true) {
             act = Some(Act::Details(message.id.clone()));
         }
-        if row(ui, tl!("Edi&t"), message.can.edit && text.is_some()) {
+        if row(ui, tl!("&Edit"), message.can.edit && text.is_some()) {
             act = Some(Act::Edit(message.id.clone()));
         }
         if message.can.delete && row(ui, tl!("&Delete"), true) {
