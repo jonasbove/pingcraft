@@ -1,25 +1,45 @@
 //! Colour emoji: the font, telling an emoji from text, and laying text out so that emoji take the colour face.
 //!
-//! egui picks a face by the first character of a grapheme cluster, and the first face in the family that has it
-//! wins. Noto Color Emoji has the digits, `#`, `*`, `©` and `®` (for keycaps), so it has to come after the text
-//! face, where `1️⃣` would start in the text face and `❤️` too when the text face has U+2764. So emoji clusters are
-//! laid out in a family of their own, [`family`], whose first face is the colour one, and the rest of the text
-//! keeps its own family ([`job`]). The text itself, and so what a screen reader reads, is unchanged.
+//! The fonts are craft-ui's font stack (`craft_ui::fonts::UiFonts`): its interface faces, installed system fonts on
+//! the desktop, and the colour emoji face as its [`Emoji::color`] with egui's monochrome emoji as the last resort.
+//! There the colour face is a fallback, asked only for characters no text face has. egui picks a face by the first
+//! character of a grapheme cluster, and Noto Color Emoji has the digits, `#`, `*`, `©` and `®` (for keycaps), so
+//! `1️⃣` would start in the text face, and `❤️` too when the text face has U+2764. So emoji clusters are laid out in
+//! a family of their own, [`family`], which the stack builds and whose first face is the colour one, and the rest of
+//! the text keeps its own family ([`job`]). The text itself, and so what a screen reader reads, is unchanged.
 //!
 //! The desktop build embeds the font. The web build starts with egui's monochrome emoji and fetches the font after
-//! the page opens (`web`); `install_color_font` switches faces once it is there.
-
-use std::sync::Arc;
+//! the page opens (`web`); `install_color_font` installs the stack again with it once it is there. (craft-ui's own
+//! served faces, `Emoji::served`, are fetched only for a character no installed face has, which the monochrome face
+//! always answers first, and cannot lead a family: PLAN.md, "craft-libs: what PingCraft lacks".)
 
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Color32, FontData, FontDefinitions, FontFamily, FontId};
+use egui::{Color32, FontData, FontFamily, FontId};
 use pingcraft_core::EmojiPresentation;
 use unicode_segmentation::UnicodeSegmentation;
 
-/// The colour face's name in egui's font definitions.
-const COLOR_FACE: &str = "NotoColorEmoji";
-/// egui's monochrome emoji faces, left out when the colour face is there.
-const MONOCHROME_FACES: [&str; 2] = ["NotoEmoji-Regular", "emoji-icon-font"];
+use craft_ui::fonts::{Emoji, Family, FontRef, I18nScripts, Stack, SystemFonts, UiFonts, noto_emoji};
+
+/// The name of the family emoji clusters are laid out in.
+const FAMILY: &str = "emoji";
+/// The colour face's name at the head of [`family`].
+const COLOR_FACE: &str = "emoji-color-first";
+
+/// An emoji drawn as an icon, for craft-ui's icon buttons and a menu's icon row: the text in [`family`], so it takes
+/// the colour face, centred and as tall as the icon's square.
+#[derive(Clone, Debug, PartialEq, Eq, craft_ui::contract::MemoProps)]
+pub struct EmojiGlyph(pub String);
+
+impl craft_ui::primitives::Glyph for EmojiGlyph {
+    fn paint(&self, painter: &egui::Painter, _: &craft_ui::style::UiTokens, rect: egui::Rect, color: Color32, _: bool) {
+        let side = rect.width().min(rect.height());
+        let galley = painter.layout_no_wrap(self.0.clone(), FontId::new(side, family()), color);
+        painter.galley(rect.center() - galley.size() / 2.0, galley, color);
+    }
+}
+
+/// The scripts of the interface languages, for the font stack.
+static SCRIPTS: I18nScripts = I18nScripts;
 
 #[allow(dead_code)]
 mod pin {
@@ -32,40 +52,50 @@ pub(crate) const EMBEDDED: Option<&[u8]> = Some(include_bytes!(env!("PINGCRAFT_E
 #[cfg(not(color_emoji))]
 pub(crate) const EMBEDDED: Option<&[u8]> = None;
 
-/// The family emoji clusters are laid out in: the colour face first when there is one, then the text faces.
+/// The family emoji clusters are laid out in: the colour face first when there is one, then the interface faces.
 pub fn family() -> FontFamily {
-    FontFamily::Name("emoji".into())
+    FontRef::named(FAMILY).family()
 }
 
-/// egui's default fonts, with the embedded colour emoji face in place of the monochrome ones, and [`family`].
-pub fn definitions() -> FontDefinitions {
-    definitions_with(EMBEDDED.map(FontData::from_static))
-}
-
-/// egui's default fonts with its monochrome emoji, and [`family`]: what the web build starts with.
-#[cfg(test)]
-pub fn monochrome_definitions() -> FontDefinitions {
-    definitions_with(None)
-}
-
-/// egui's default fonts, with this colour emoji face (if any) in place of the monochrome ones, and [`family`].
-fn definitions_with(font: Option<FontData>) -> FontDefinitions {
-    let mut defs = FontDefinitions::default();
-    let colour = font.is_some();
-    if let Some(font) = font {
-        defs.font_data.insert(COLOR_FACE.to_owned(), Arc::new(font));
-        for chain in defs.families.values_mut() {
-            chain.retain(|face| !MONOCHROME_FACES.contains(&face.as_str()));
-            chain.push(COLOR_FACE.to_owned());
-        }
+/// The interface's font stack: craft-ui's, with [`family`], the colour emoji face `colour` (if any) at its head and
+/// as the stack's colour emoji, and egui's monochrome emoji as the last resort. `system` says whether installed fonts
+/// are asked for characters the stack's faces lack (the app: yes; the tests: no, so they draw the same everywhere).
+pub fn stack(colour: Option<FontData>, system: SystemFonts) -> Stack {
+    let mut emoji = Emoji::default();
+    emoji.color.clone_from(&colour);
+    emoji.monochrome = noto_emoji();
+    let fonts = UiFonts::new(&SCRIPTS).family(Family::named(FAMILY)).emoji(emoji).system_fonts(system);
+    let mut stack = fonts.stack();
+    if let Some(colour) = colour {
+        stack.insert(&FontRef::named(FAMILY), 0, COLOR_FACE, colour.clone());
+        ahead_of_system_fonts(&mut stack, &colour);
     }
-    let mut emoji = defs.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-    if colour {
-        emoji.retain(|face| face != COLOR_FACE);
-        emoji.insert(0, COLOR_FACE.to_owned());
+    stack
+}
+
+/// craft-ui asks the installed system fonts before the app's emoji faces. A computer with its own emoji font (often
+/// an older bitmap one) would then draw the emoji in craft-ui's own text, such as menus and dialogs, with that font,
+/// scaled and blurred. So the colour face is also put at the end of each family's own faces, after the interface and
+/// script faces (which keep the digits, `#` and `*` as text) and before the system fonts. Monospace is left alone.
+fn ahead_of_system_fonts(stack: &mut Stack, colour: &FontData) {
+    let families: Vec<FontRef> = stack
+        .weights()
+        .iter()
+        .map(|(family, _)| family.clone())
+        .filter(|family| *family != FontRef::monospace() && *family != FontRef::named(FAMILY))
+        .collect();
+    for family in families {
+        let end = stack.chain(&family).len();
+        stack.insert(&family, end, COLOR_FACE, colour.clone());
     }
-    defs.families.insert(family(), emoji);
-    defs
+}
+
+/// Installs the interface's fonts on `ctx`, with the embedded colour emoji face where the build has one, and in the
+/// web build starts fetching it.
+pub fn install(ctx: &egui::Context) {
+    stack(EMBEDDED.map(FontData::from_static), SystemFonts::default()).install(ctx);
+    #[cfg(target_arch = "wasm32")]
+    web::fetch_color_font(ctx);
 }
 
 /// Why a colour font that arrived after start was not installed.
@@ -78,11 +108,11 @@ pub enum FontRefused {
     NotPinned,
 }
 
-/// Installs a colour emoji font that arrived after start (the web build fetches it), in place of egui's monochrome
-/// emoji, from the next frame on. Only the pinned file is accepted (`font_pin.rs`), the same one the desktop
-/// embeds; anything else leaves the fonts as they are.
+/// Installs the font stack again with a colour emoji font that arrived after start (the web build fetches it), in
+/// place of egui's monochrome emoji, from the next frame on. Only the pinned file is accepted (`font_pin.rs`), the
+/// same one the desktop embeds; anything else leaves the fonts as they are.
 #[cfg(any(test, target_arch = "wasm32"))]
-pub fn install_color_font(ctx: &egui::Context, bytes: Vec<u8>) -> Result<(), FontRefused> {
+pub fn install_color_font(ctx: &egui::Context, bytes: Vec<u8>, system: SystemFonts) -> Result<(), FontRefused> {
     use sha2::{Digest, Sha256};
     if !u64::try_from(bytes.len()).is_ok_and(|n| n <= pin::EMOJI_FONT_BYTES) {
         return Err(FontRefused::TooBig);
@@ -90,7 +120,7 @@ pub fn install_color_font(ctx: &egui::Context, bytes: Vec<u8>) -> Result<(), Fon
     if format!("{:x}", Sha256::digest(&bytes)) != pin::EMOJI_FONT_SHA256 {
         return Err(FontRefused::NotPinned);
     }
-    ctx.set_fonts(definitions_with(Some(FontData::from_owned(bytes))));
+    stack(Some(FontData::from_owned(bytes)), system).install(ctx);
     Ok(())
 }
 
@@ -111,7 +141,7 @@ pub mod web {
         let ctx = ctx.clone();
         wasm_bindgen_futures::spawn_local(async move {
             if let Some(bytes) = fetch(FONT_URL).await
-                && super::install_color_font(&ctx, bytes).is_ok()
+                && super::install_color_font(&ctx, bytes, craft_ui::fonts::SystemFonts::default()).is_ok()
             {
                 ctx.request_repaint();
             }
@@ -187,10 +217,10 @@ pub const LARGE_MAX: usize = 3;
 pub const EMOJI_LINE: f32 = 1.5;
 
 /// The line an emoji takes in one line of text (a name, a preview, the composer), in the text's size: a little less
-/// than the text's own line (1.15 in egui's proportional face), so the line is exactly as tall as without the emoji
-/// and the layout around it (the inbox rows, the header, the composer) does not move. The emoji is centred on the line
+/// than the text's own line (craft-ui's Inter, about 1.21), so the line is exactly as tall as without the emoji and
+/// the layout around it (the inbox rows, the header, the composer) does not move. The emoji is centred on the line
 /// and reaches about a seventh of the text's size above and below it, into the padding.
-const SINGLE_LINE: f32 = 1.1;
+const SINGLE_LINE: f32 = 1.2;
 
 /// How big a job's emoji are.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -287,7 +317,7 @@ pub fn is_large(text: &str, presentation: EmojiPresentation) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{EMOJI_LINE, INLINE_SCALE, LARGE_SCALE, body, is_emoji, is_large, job, symbol, text};
+    use super::{COLOR_FACE, EMOJI_LINE, INLINE_SCALE, LARGE_SCALE, body, is_emoji, is_large, job, symbol, text};
     use egui::Color32;
     use egui::text::{LayoutJob, TextFormat};
     use pingcraft_core::EmojiPresentation::{self, EmojiFirst, Unicode};
@@ -403,5 +433,18 @@ mod tests {
         assert!(is_large("☺", signal) && !is_large("☺", Unicode));
         let on = |p: EmojiPresentation| sections(&text("so ☺ today", 14.0, Color32::WHITE, p)).len();
         assert_eq!((on(signal), on(Unicode)), (3, 1));
+    }
+
+    /// Menus and dialogs are craft-ui's text, in its own families: the colour face is in their chains, which come
+    /// before the system fonts, so an installed emoji font never draws their emoji.
+    #[test]
+    fn the_colour_face_comes_before_the_system_fonts_in_craft_ui_text() {
+        let colour = egui::FontData::from_static(b"not a real font, only its place is checked");
+        let stack = super::stack(Some(colour), craft_ui::fonts::SystemFonts::default());
+        let proportional = stack.chain(&craft_ui::fonts::FontRef::proportional());
+        let at = proportional.iter().position(|name| name == COLOR_FACE).expect("in the proportional chain");
+        assert!(at > 0, "after the interface face, so digits stay text: {proportional:?}");
+        assert!(!stack.chain(&craft_ui::fonts::FontRef::monospace()).iter().any(|name| name == COLOR_FACE));
+        assert_eq!(stack.chain(&super::FontRef::named(super::FAMILY)).first().map(String::as_str), Some(COLOR_FACE));
     }
 }
