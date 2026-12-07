@@ -957,6 +957,104 @@ Decided here the conservative way, each easy to change:
    each bridged room supports: edits, deletes, reactions, replies and more), not from Matrix's general rules. An
    action the network can't do is left out of the message menu, the hover bar and the keys for that chat; the
    layout and the keys stay the same otherwise.
+4. **What this network can't do** (maintainer, 2026-12-07). The chat's info says plainly which actions its
+   network lacks (the menus still leave them out), and whether the network's own encryption is post-quantum.
+5. **Read receipts and typing off**, per network: Matrix private read receipts (`m.read.private`) and no typing
+   notices, so the bridge sends neither on.
+
+## Roadmap after 0.3.0 (maintainer, 2026-12-07)
+
+From the maintainer's feature request list, assessed with the maintainer on 2026-12-07.
+Each release goes the way 0.2.0 did: grill the open choices, an ADR where a choice is hard to reverse, tickets
+here, test-first on a branch with `cargo xtask ci`, live tests, a preview build on Deoxys, then one PR, a tag
+and a release.
+
+- **0.4.0: on CraftCloud.** Milestone 4 (the web build, served by CraftCloud at `/apps/pingcraft/`), with the
+  server stack beside CraftCloud as ADR 0010 says (maintainer: beside it, no new ADR). How CraftCloud is reached
+  from outside (tailnet, tunnel) is CraftCloud's setup, not PingCraft's. Also: a note that the stack runs on a
+  Raspberry Pi class box (tested once), lock after N idle minutes and lock on demand, and the first post-quantum
+  tickets (below).
+- **0.5.0: notifications and daily use.** Milestone 6's notifications, with rules per network and per chat
+  (mute, priority, sound) and quick reply from the notification; a favourites shelf; bookmarks (saved
+  messages); notes to self (a room of your own, with Signal's Note to Self arriving through its bridge);
+  incognito chats (no recents, no notifications); craft-libs' command palette over the registered commands;
+  drafts that follow you between devices (Matrix account data).
+- **0.6.0: Discord.** Milestone 5, when mautrix-discord's bridgev2 rewrite is out.
+- **0.7.0: media and search.** Sending images, compressed to the network's limit (pure Rust; video needs an
+  encoder, so a licence check first); voice messages (play, then record); polls and threads shown; stickers;
+  search across every account, with a local encrypted index for encrypted chats; a storage manager for the media
+  cache; chat export with media; "waiting to send" shown for queued messages.
+- **0.8.0: more networks.** Instagram and Messenger (mautrix-meta; Facebook Marketplace messages arrive through
+  Messenger) and SMS/RCS (mautrix-gmessages), each with a risk ADR like 0005–0008.
+- **0.9.0: people.** A contact book across networks in Matrix account data (merge one person's accounts, rename
+  once for every network, or per network), a person view with every chat with them, scheduled messages (a local
+  queue, or Matrix delayed events if tuwunel has them), long messages split at the network's limit, two chats
+  side by side.
+- **0.10.0: programmatic access.** A CLI and an MCP server through craft-libs (`craft-jsonrpc`, `craft-mcp`,
+  `craft-mcp-server`), read-only first, then an act mode that asks before each action, with everything an agent
+  does logged and shown. Agents get their own Matrix account and act through this API.
+- **0.11.0: stable.** Reproducible builds (two builds of the flake match), signed updates through the Craft
+  launcher, and the launcher listing (see "Later"). This is where PingCraft counts as mature.
+
+**After 0.11.0, each with its own ADR:** Android (notifications through UnifiedPush or FCM, background sync, the
+keystore; then the phone-only features: biometric unlock, bubbles, widgets showing counts and names only); a
+plugin system (sandboxed WASM, declared permissions, one-click revoke, a crash disables only that plugin, then a
+community directory and layout profiles); the assistant module (optional download; a local model or your own
+server per bot; what each bot sees is enforced by the app; catch-up summaries, triage, translation,
+transcription, read-aloud and dictation); several profiles on one device, each with its own key and lock, and
+folders within one; MailCraft (see "Later"); mesh networks (Meshtastic, MeshCore, Reticulum, iroh) as a local
+kind of network beside the bridges; Matrix calls (MatrixRTC); decoy screen; panic wipe and a duress passphrase;
+proxy or Tor per bridge (server-side config); Slack, XMPP, Nostr, ActivityPub, Fluxer and Stoat/Revolt bridges
+on demand; search inside attachments (local OCR); a home "Today" view.
+
+**Kept by the maintainer for after 0.11.0, each needing research or an ADR first:** signing up for network
+accounts inside PingCraft (Matrix now; Telegram's API allows it; Signal only as a primary device; check each
+network's terms); per-network layout presets on top of the shared layout (the 0.3.0 rule of one layout and the
+same keys stays the default); network calls, several at once, and call bridging with everyone's consent (no
+bridge carries calls today); Zoom, Teams and Meet (a meeting's chat beside the browser first; a spike on each
+vendor's terms); shops beyond Marketplace (eBay and others need a messaging API to exist); porting the features
+of Vencord, BetterDiscord and ReVanced plugins, and importing their themes and settings where the formats allow
+(their code can't run here); a style layer over craft-libs' theme tokens (egui has no CSS); agents with their own
+network accounts, behind the same high-risk warning as Discord's user login; sending read receipts and typing on
+purpose, after checking each network's terms; replying from one network's account to a message from another; and
+importing history from other apps and Beeper (see "Chat history" under "Later").
+
+**Not planned** (maintainer, 2026-12-07): Discord Activities, watch together and games, and paid features
+(Nitro and the like) without paying for them.
+
+**In other Craft apps, not PingCraft** (maintainer, 2026-12-07): calendar (CraftCloud's CalDAV, MailCraft),
+drive and WebDAV (CraftCloud; PingCraft attaches from it and saves to it), viewers for PDFs, ebooks and archives,
+the media player, news and feed digests (a digest may arrive in PingCraft as a chat), fitness and goal games,
+location sharing and maps. PingCraft opens a file or link in the right Craft app.
+
+## Post-quantum encryption everywhere (maintainer, 2026-12-07)
+
+Every link PingCraft controls uses post-quantum or hybrid cryptography, so traffic recorded today can't be read
+once quantum computers can break X25519. Where a link isn't PingCraft's to change, the app says so.
+
+1. **Client to server (0.4.0).** TLS with the hybrid X25519MLKEM768 group first. rustls 0.23 offers it with the
+   aws-lc-rs provider; check that the desktop and web clients' HTTP stack really uses that provider (not ring), and
+   a test against a local rustls server that accepts only X25519MLKEM768. The browser build gets whatever the
+   browser negotiates (current Chrome and Firefox offer it).
+2. **The reverse proxy (0.4.0).** Caddy built with Go 1.24 or later offers X25519MLKEM768 by default. Keep the
+   pinned Caddy image at such a version, and add a check to the deploy smoke test that a client limited to
+   X25519MLKEM768 connects. The same check for CraftCloud's proxy, which serves the web client. **(maintainer:
+   CraftCloud repository)**
+3. **Inside the stack.** tuwunel, the bridges and Postgres talk over the compose network on one host and never
+   leave it. A setup that splits them across hosts must use the same hybrid TLS between them; the deploy docs say
+   so.
+4. **At rest.** Already symmetric: the stores use XChaCha20-Poly1305 with 256-bit keys from Argon2 (ADR 0004),
+   which quantum attacks only weaken to about 128 bits. Check that nothing at rest is wrapped with an asymmetric
+   key. Backups (ADR 0010) are encrypted with a passphrase (symmetric), or with a hybrid ML-KEM recipient if they
+   use public keys.
+5. **Matrix's own encryption.** Olm and the server-side key backup use Curve25519, so they are not post-quantum
+   yet; Megolm's message encryption itself is symmetric. Follow the Matrix spec's post-quantum work and adopt it as
+   soon as vodozemac and matrix-rust-sdk ship it. Until then the homeserver is your own, with federation off, and
+   the TLS above protects what travels to it.
+6. **Networks.** Signal's own protocol is already post-quantum (PQXDH and its triple ratchet, inside the bridge's
+   libsignal); WhatsApp, Telegram and Discord are not, and only they can change that. The chat's info says which
+   (0.3.0, item 4).
+7. **Updates.** Release signatures move to ML-DSA (or a hybrid) once the Craft launcher supports it.
 
 ## Later, not yet planned
 
