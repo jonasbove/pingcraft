@@ -32,7 +32,7 @@ copies in `exports/2x/`.
 - **Window chrome** (every frame): the header (48 tall) has the brand cell (24 px mark and the wordmark "Ping" in
   ink_strong, "Craft" in accent_ink), the nav cells INBOX / ACCOUNTS / SETTINGS, a spacer, the status cell (8 px
   dot and a word: Connected, Not signed in, Signed in, Locked) and the window buttons. The footer (34 tall) has
-  "PINGCRAFT 0.1.0 · @JOHN:EXAMPLE.ORG" in HUD on the left and a short state on the right.
+  "PINGCRAFT 0.2.0 · @JOHN:EXAMPLE.ORG" in HUD on the left and a short state on the right.
 - **sign-in:** a sheet over the dimmed window: SERVER ADDRESS (`example.org`) with the plain-words note that it is
   the user's own server and that messages are kept there and nowhere else, USERNAME (focused), PASSWORD, then
   "Forgot your password? Ask your server's admin." and SIGN IN.
